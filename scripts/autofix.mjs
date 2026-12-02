@@ -123,6 +123,10 @@ const MAX_FAILURES = 3
 // sentence instead would silently reset every budget the next time the wording
 // changed.
 const FAIL_MARKER = '<!-- autofix:failed -->'
+// Posted by a human (or a session on their behalf) when a parked issue is handed
+// back after its cause was fixed: failures above it no longer count toward the
+// budget, so the issue gets its full three runs again.
+const RETRY_MARKER = '<!-- autofix:retry -->'
 // Parks an issue while the reporter answers. `auto-fix` comes off at the same
 // time, so this poll leaves it alone until the app hands it back.
 const ASK_LABEL = 'needs-input'
@@ -398,8 +402,12 @@ function prepareWorktree() {
     mustGit(['worktree', 'add', '--force', '-B', WORK_BRANCH, WORKTREE, 'origin/main'])
   }
   // Hard-reset the worktree to the current remote main so each fix starts fresh.
+  // `-f` because a run cut off part way (the watcher stopped, the pc slept) leaves
+  // its edits here, and a plain checkout refuses to switch over them: that one
+  // leftover failed every issue workout-tracker got from 2026-11-26 on, before
+  // the model was ever started. Nothing in the worktree is anybody's but ours.
   const opts = { cwd: WORKTREE }
-  mustGit(['checkout', '-B', WORK_BRANCH, 'origin/main'], opts)
+  mustGit(['checkout', '-f', '-B', WORK_BRANCH, 'origin/main'], opts)
   mustGit(['reset', '--hard', 'origin/main'], opts)
   mustGit(['clean', '-fd'], opts)
   linkNodeModules()
@@ -807,8 +815,10 @@ function runClaude(issue, comments) {
 const seen = new Set() // numbers handled this run, so a slow tick doesn't re-grab
 
 /** How many times this issue has already failed, read from its own thread. */
-const failuresSoFar = (comments) =>
-  comments.filter((c) => (c.body || '').includes(FAIL_MARKER)).length
+const failuresSoFar = (comments) => {
+  const lastRetry = comments.findLastIndex((c) => (c.body || '').includes(RETRY_MARKER))
+  return comments.slice(lastRetry + 1).filter((c) => (c.body || '').includes(FAIL_MARKER)).length
+}
 
 // The thread is the durable record, but listComments swallows its own errors and
 // returns [] — which reads as "never failed before" and would retry forever while

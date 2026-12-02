@@ -6,7 +6,10 @@ import { SearchView } from './views/SearchView'
 import { message } from './domain/fixtures'
 import type { MessageActions } from './App'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 it('renders the connect step before anything else when signed out', () => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
@@ -17,6 +20,10 @@ it('renders the connect step before anything else when signed out', () => {
 })
 
 it('shows triaged mail with the suggested action highlighted and kept mail folded away', () => {
+  // The fixtures are dated early in november 2026; on the real clock they age past
+  // the 30 days that count as old mail, and old mail never needs me.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-06T12:00:00Z'))
   const noop = async () => {}
   const actions: MessageActions = { archive: noop, archiveAll: async () => [], remove: noop, task: noop, compose: () => {}, draft: async () => '', snooze: noop, isReceipt: () => false, keep: noop, flag: noop, unsubscribe: async () => '', makeRule: noop, block: async () => undefined, restore: noop, restoreAll: noop }
   const items = [
