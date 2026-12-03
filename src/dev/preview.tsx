@@ -88,7 +88,7 @@ const attachedTo: Record<string, { id: string; name: string; size: number; type:
   ],
 }
 const readFiles: FileActions = {
-  list: async (message) => { await wait(300); return attachedTo[message.id] ?? [] },
+  list: async (message) => { await wait(300); return attachedTo[message.id] ?? (message.hasAttachments ? attachedTo.m2 : []) },
   read: async (_message, file) => { await wait(500); return file.type.startsWith('image/') ? photo(file.name.replace('.svg', ''), file.id === 'p1' ? '#7a5c3e' : file.id === 'p2' ? '#3e5c7a' : '#5c7a3e') : new Blob(['made up'], { type: file.type }) },
 }
 // The receipts are from senders I know, so their pictures load on opening; the inbox mailing waits for `load images`.

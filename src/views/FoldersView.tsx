@@ -5,6 +5,7 @@ import { Empty, Fold, Menu, Segmented, Toast, useMediaQuery, type MenuItem, type
 import type { ComposeRequest } from './Compose'
 import { NearEnd } from './NearEnd'
 import { Conversation } from './Thread'
+import { FileNames } from './MailBody'
 
 export type FolderActions = {
   /** The newest mail in the folder, or the next page received at or before `before`. */
@@ -177,6 +178,7 @@ export function FoldersView({ actions, refresh = 0 }: { actions: FolderActions; 
                     </span>
                     <span className="mail-subject">{message.subject}</span>
                     {message.preview && <span className="mail-summary">{message.preview}</span>}
+                    <FileNames messages={[message]} />
                   </button>
                 </div>
                 {!pane && !drafts && <Fold open={isOpen}><Detail message={message} folder={folder} pane={false} on={on} /></Fold>}

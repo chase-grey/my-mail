@@ -5,6 +5,7 @@ import type { Message } from '../domain/types'
 import { Card, Field, Fold, Menu, Segmented, Toast, useMediaQuery, type ToastState } from '../ui'
 import { NearEnd } from './NearEnd'
 import { Conversation } from './Thread'
+import { FileNames } from './MailBody'
 import './search.css'
 
 export type SearchActions = {
@@ -64,7 +65,7 @@ type Handlers = {
 
 function Detail({ hit, pane, on }: { hit: SearchHit; pane: boolean; on: Handlers }) {
   const { message } = hit
-  const facts = [hit.folder, message.flagged && 'flagged', message.hasAttachments && 'attachment'].filter(Boolean).join(' · ')
+  const facts = [hit.folder, message.flagged && 'flagged'].filter(Boolean).join(' · ')
   return <div className="detail">
     <div className="mail-actions">
       {hit.inInbox && <button type="button" onClick={() => on.archive(hit)}>archive</button>}
@@ -99,6 +100,7 @@ function Row({ hit, index, open, pane, on }: { hit: SearchHit; index: number; op
             </span>
             <span className="mail-subject">{message.subject}</span>
             {message.preview && <span className="mail-summary">{message.preview}</span>}
+            <FileNames messages={[message]} />
           </button>
         </div>
         {!pane && <Fold open={open}><Detail hit={hit} pane={false} on={on} /></Fold>}

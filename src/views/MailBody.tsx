@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { isPicture, placeAttachments, showsEmbedded, withEmbedded, type Attachment } from '../domain/attachments'
+import { isPicture, namedFiles, placeAttachments, showsEmbedded, withEmbedded, type Attachment } from '../domain/attachments'
 import { fileSize } from '../domain/recipients'
 import { brightness, darkened, frameDocument, frameSandbox, linkParts, loadsRemote, mailLook, wantsRemote, type MailContent, type MailLook } from '../domain/mailHtml'
 import type { Message } from '../domain/types'
@@ -112,6 +112,42 @@ function HtmlFrame({ html, look, remote, title }: { html: string; look: MailLook
   return <div className="mail-frame" ref={wrap}>
     <iframe ref={frame} title={title} sandbox={frameSandbox} referrerPolicy="no-referrer" srcDoc={frameDocument(html, look, remote)} />
   </div>
+}
+
+/** File names already read for a row this visit, so a list drawn again shows them at once. The oldest leave past the cap. */
+const named = new Map<string, string[]>()
+const namedCap = 500
+
+/**
+ * The names of the files on a row's mail, where a list shows them: one line under the summary.
+ * Read only for mail that says it has files, as names alone, and once per message.
+ */
+export function FileNames({ messages }: { messages: Message[] }) {
+  const files = useContext(FileSource)
+  const withFiles = messages.filter((message) => message.hasAttachments)
+  const ids = withFiles.map((message) => message.id).join(' ')
+  const [, redraw] = useState(0)
+
+  useEffect(() => {
+    if (!files) return
+    let current = true
+    for (const message of withFiles) {
+      if (named.has(message.id)) continue
+      files.list(message).then((found) => {
+        named.set(message.id, namedFiles(found))
+        for (const oldest of named.keys()) {
+          if (named.size <= namedCap) break
+          named.delete(oldest)
+        }
+        if (current) redraw((count) => count + 1)
+      }, () => undefined)
+    }
+    return () => { current = false }
+  }, [files, ids])
+
+  const names = withFiles.flatMap((message) => named.get(message.id) ?? [])
+  if (!names.length) return null
+  return <span className="mail-summary mail-names">{names.join(', ')}</span>
 }
 
 const asDataUrl = (bytes: Blob) => new Promise<string>((resolve, reject) => {

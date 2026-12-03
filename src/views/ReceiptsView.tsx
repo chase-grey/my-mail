@@ -3,6 +3,7 @@ import type { Message } from '../domain/types'
 import { Empty, Fold, useMediaQuery } from '../ui'
 import { NearEnd } from './NearEnd'
 import { Conversation } from './Thread'
+import { FileNames } from './MailBody'
 
 export type ReceiptActions = {
   /** The newest receipts, or the next page received at or before `before`. */
@@ -109,6 +110,7 @@ export function ReceiptsView({ actions }: { actions: ReceiptActions }) {
                     </span>
                     <span className="mail-subject">{message.subject}</span>
                     {message.preview && <span className="mail-summary">{message.preview}</span>}
+                    <FileNames messages={[message]} />
                   </button>
                 </div>
                 {!pane && <Fold open={open}><Detail message={message} pane={false} onInbox={toInbox} onForward={actions.forward} /></Fold>}

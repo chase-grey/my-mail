@@ -29,6 +29,15 @@ export function placeAttachments(list: Attachment[], html = ''): { embedded: Att
   return { embedded, files: list.filter((file) => !embedded.includes(file)) }
 }
 
+/**
+ * The names a list row shows for a message: its files, without the pictures its text places.
+ * A row has no markup to check, so a picture that carries a content id is taken as placed, unless that leaves nothing to name.
+ */
+export function namedFiles(list: Attachment[]): string[] {
+  const loose = list.filter((file) => !(file.contentId && isPicture(file)))
+  return (loose.length ? loose : list).map((file) => file.name)
+}
+
 /** The markup with each embedded picture's reference swapped for the picture itself. `sources` is keyed by content id. */
 export function withEmbedded(html: string, sources: Record<string, string>): string {
   const byId = new Map(Object.entries(sources).map(([id, source]) => [plainId(id), source]))

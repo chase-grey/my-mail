@@ -10,6 +10,7 @@ import { Card, Field, Fold, Icon, Menu, Sheet, Toast, useMediaQuery, usePresence
 import type { ConnectionStatus } from './SettingsView'
 import { NearEnd } from './NearEnd'
 import { Conversation } from './Thread'
+import { FileNames } from './MailBody'
 
 type SheetState =
   | { kind: 'snooze'; threads: InboxThread[] }
@@ -126,7 +127,7 @@ function Detail({ item, pane, on }: { item: InboxThread; pane: boolean; on: Hand
   const { message, triage } = item
   const acts = mailActs([item], on, { archive: () => on.archive(item), task: () => on.task(item), snooze: () => on.snooze(item), remove: () => on.remove(item) })
   const shown = acts.main.filter((act) => act.label !== 'archive' && act.label !== 'to do')
-  const facts = [message.flagged && 'flagged', message.hasAttachments && 'attachment', triage && `${categoryLabel[triage.category]} · ${percent(triage.confidence)}`].filter(Boolean).join(' · ')
+  const facts = [message.flagged && 'flagged', triage && `${categoryLabel[triage.category]} · ${percent(triage.confidence)}`].filter(Boolean).join(' · ')
 
   return <div className="detail">
     {!pane && <div className="mail-actions">
@@ -208,6 +209,7 @@ function Row({ item, index, kept, quiet, open, lit, pane, leave, on }: { item: I
               </span>
               <span className="mail-subject">{message.subject}</span>
               {line && !code && <span className="mail-summary">{line}</span>}
+              <FileNames messages={item.all} />
             </button>
             {code && <button className="code" type="button" onClick={() => on.copy(code)}><b>{code}</b>copy</button>}
           </div>

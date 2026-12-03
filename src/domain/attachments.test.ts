@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPicture, pictureLimit, placeAttachments, showsEmbedded, withEmbedded, type Attachment } from './attachments'
+import { isPicture, namedFiles, pictureLimit, placeAttachments, showsEmbedded, withEmbedded, type Attachment } from './attachments'
 
 const file = (id: string, type: string, contentId?: string, size = 2048): Attachment => ({ id, name: `${id}.bin`, size, type, contentId })
 
@@ -29,6 +29,13 @@ describe('attachments', () => {
     const shown = withEmbedded(html, { '<photo1@PHONE>': 'data:image/jpeg;base64,AAAA', 'logo@shop.example': 'data:image/png;base64,BBBB' })
     expect(shown).toBe('<p>hi</p><img src="data:image/jpeg;base64,AAAA"><img src="data:image/png;base64,BBBB"><img src="cid:gone@x">')
     expect(withEmbedded(html, {})).toBe(html)
+  })
+
+  it('names the files on a row, leaving out pictures set in the text unless they are all there is', () => {
+    const photo = file('photo', 'image/jpeg', 'photo1@phone')
+    expect(namedFiles([photo, file('tax', 'application/pdf'), file('doc', 'application/pdf', 'gone@x')])).toEqual(['tax.bin', 'doc.bin'])
+    expect(namedFiles([photo])).toEqual(['photo.bin'])
+    expect(namedFiles([])).toEqual([])
   })
 
   it('knows markup that places a picture of its own', () => {

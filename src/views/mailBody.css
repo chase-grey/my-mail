@@ -6,6 +6,9 @@
 .mail-frame { overflow-x: auto; overflow-y: hidden; border-radius: 8px; }
 .mail-frame iframe { display: block; width: 100%; height: 0; border: 0; transform-origin: 0 0; }
 
+/* file names on a list row */
+.mail-names { font-variant-numeric: tabular-nums; }
+
 /* the files that came with a message, above it */
 .mail-files { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; padding: 0; list-style: none; }
 .mail-files li { min-width: 0; max-width: 100%; }
