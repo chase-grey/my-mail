@@ -34,9 +34,14 @@
  *   - The tests run in a sandbox. A `.test.ts` is arbitrary code, so the suite
  *     runs under Node's permission model: reads confined to the worktree and
  *     node_modules, writes to a scratch dir, no child processes (see runTests).
- *   - Nothing ships unattended. The fix is pushed to `autofix/issue-<n>` and
- *     opened as a pull request; merging it is yours to do, from GitHub on the
- *     phone. `main` keeps deploying on its own, so the review is the gate.
+ *   - A fix that clears all of that is merged without waiting on anyone (Chase,
+ *     2026-12-03: a fix left in a pull request overnight had fixed nothing). It
+ *     is still pushed to `autofix/issue-<n>` and opened as a pull request, so
+ *     each fix has a page of its own and one commit to revert, and then this
+ *     script merges that request itself. Nobody reads a fix before it is live:
+ *     the gates above and the deploy's own run of the suite are all there is.
+ *     `AUTOFIX_MERGE=0` puts the review back, and a request GitHub will not
+ *     merge still waits for one.
  *
  * Also:
  *   - Work happens in a DEDICATED git worktree (.worktrees/autofix), never your
@@ -107,9 +112,12 @@ const FAILED_LABEL = 'autofix-failed'
 // check, matches the backend's own scoping of the per-issue routes: an issue
 // without it was not filed by the app, so it is not one the app can answer for.
 const APP_LABEL = 'from-app'
-// A fix is up as a pull request, waiting on a merge. `auto-fix` comes off at the
-// same time, so the poll leaves it alone; to send one back for another go, take
-// this off and put `auto-fix` back on.
+// A fix is merged as soon as its pull request is open (see mergePullRequest).
+// `AUTOFIX_MERGE=0` leaves the request open for a merge by hand instead.
+const AUTO_MERGE = process.env.AUTOFIX_MERGE !== '0'
+// A fix is up as a pull request that was not merged here, waiting on a merge by
+// hand. `auto-fix` comes off at the same time, so the poll leaves it alone; to
+// send one back for another go, take this off and put `auto-fix` back on.
 const REVIEW_LABEL = 'autofix-review'
 // A failed issue is retried on a later tick rather than parked for good. Nearly
 // every failure so far was the harness's fault rather than the issue's, and a
@@ -654,8 +662,10 @@ async function openPullRequest(issue, branch) {
     'Written by `scripts/autofix.mjs` from the issue thread. The `claude` run had no shell, no',
     'web tools and no MCP servers, with its file tools confined to the worktree; the change was',
     'audited (allowed paths, no Node built-ins, nothing credential-shaped), typechecked, and the',
-    'suite run in a sandbox before this was pushed. Merge to ship it — the Pages deploy runs the',
-    'tests again first.',
+    'suite run in a sandbox before this was pushed.',
+    AUTO_MERGE
+      ? 'The fixer merges this itself; the Pages deploy runs the tests again before anything ships.'
+      : 'Merge to ship it — the Pages deploy runs the tests again first.',
   ].join('\n')
   return gh('POST', `/repos/${REPO}/pulls`, {
     title: `Auto-fix issue #${n}: ${issue.title}`,
@@ -663,6 +673,54 @@ async function openPullRequest(issue, branch) {
     base: 'main',
     body,
   })
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Merge the fix's pull request. Null when it merged; otherwise why not, and
+ * whether the reason is a conflict.
+ *
+ * Squashed, and pinned to the sha that was audited and tested: if the branch
+ * holds anything else by now, GitHub refuses (409) rather than merging it.
+ *
+ * A conflict means `main` moved under the fix while it was being written — a
+ * push from this machine, or the previous fix landing. The caller sends that
+ * back as a failed attempt, so the next run writes it again on the main there
+ * is now. Anything else (a token that may not merge, a rule on the branch) is
+ * not the fix's fault and no rewrite would cure it, so the request stays open
+ * for a merge by hand, with the reason in the thread.
+ *
+ * GitHub works out whether a new request can merge a moment after it opens,
+ * and answers 405 until it has, so a 405 is asked again before it is believed.
+ *
+ * A `main` that moved WITHOUT conflicting merges here untested as a pair. The
+ * deploy runs the whole suite before it builds, so a pair that breaks stops
+ * there and never reaches the phone.
+ */
+async function mergePullRequest(issue, pr, sha, branch) {
+  let why = ''
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await gh('PUT', `/repos/${REPO}/pulls/${pr.number}/merge`, {
+        sha,
+        merge_method: 'squash',
+        commit_title: `Auto-fix issue #${issue.number}: ${issue.title}`,
+        commit_message: `Fixes #${issue.number}`,
+      })
+      // The branch has done its job; left behind, they pile up one per issue.
+      await gh('DELETE', `/repos/${REPO}/git/refs/heads/${branch}`).catch(() => {})
+      return null
+    } catch (err) {
+      why = String(err)
+      if (!/failed: 405 /.test(why)) break
+      await sleep(5000)
+    }
+  }
+  const now = await gh('GET', `/repos/${REPO}/pulls/${pr.number}`).catch(() => null)
+  // Merged after all: a merge that timed out on our side but took on theirs.
+  if (now?.merged) return null
+  return { conflict: now?.mergeable === false, why }
 }
 
 /* ----------------------------------------------------------------- claude */
@@ -911,10 +969,31 @@ async function processIssue(issue) {
     if (commit.status !== 0) throw new Error(`git commit failed: ${commit.stderr}`)
     const { sha, branch } = pushBranch(n)
     const pr = await openPullRequest(issue, branch)
+    const refused = AUTO_MERGE ? await mergePullRequest(issue, pr, sha, branch) : null
+    if (refused?.conflict) {
+      await recordFailure(
+        n,
+        `The fix passed, but \`main\` moved while it was being written and ${pr.html_url} no longer ` +
+          'merges cleanly. Write it again on the main there is now.',
+      )
+      return
+    }
+    if (AUTO_MERGE && !refused) {
+      // The merge closes the issue itself, through `Fixes #n` in the request.
+      await comment(
+        n,
+        `Fixed and merged in ${pr.html_url} (\`${sha.slice(0, 8)}\`). It is live once the deploy finishes.`,
+      )
+      await removeLabel(n, RUNNING_LABEL)
+      await removeLabel(n, LABEL)
+      console.log(`autofix: #${n} is fixed and merged — ${pr.html_url}`)
+      return
+    }
     await comment(
       n,
       `Fix ready for review in ${pr.html_url} (\`${sha.slice(0, 8)}\` on \`${branch}\`). ` +
-        'Merging it ships the change and closes this issue.',
+        'Merging it ships the change and closes this issue.' +
+        (refused ? `\n\nIt was not merged on its own:\n\n\`\`\`\n${refused.why.slice(0, 600)}\n\`\`\`` : ''),
     )
     await removeLabel(n, RUNNING_LABEL)
     await removeLabel(n, LABEL)
@@ -1055,7 +1134,7 @@ await resolveTrustedLogin()
 await ensureLabels()
 console.log(
   `autofix: watching ${REPO} for "${LABEL}" issues from ${TRUSTED_LOGIN} every ${INTERVAL_MS / 1000}s; ` +
-    'fixes go up as pull requests.',
+    (AUTO_MERGE ? 'fixes are merged once they pass.' : 'fixes go up as pull requests.'),
 )
 await reclaimRunningLabels()
 await tick()

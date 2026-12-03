@@ -87,7 +87,7 @@ parsing, unsubscribe headers, cleanup grouping, the Graph mail mapping, and a re
 
 There is no chat here, so a bug or a change is reported from the chat in my brain, which files it as a
 GitHub issue on this repo. `npm run autofix` on the work pc hands each one to the local `claude`, fenced in
-as `scripts/autofix.mjs` describes, and the fix goes up as a pull request. `npm run autofix` in my-brain
+as `scripts/autofix.mjs` describes, and the fix goes up as a pull request that the fixer merges itself. `npm run autofix` in my-brain
 starts it for every app at once. my-brain carries the same file.
 
 ## deploy
