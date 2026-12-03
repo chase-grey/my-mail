@@ -47,6 +47,12 @@ export class GraphClient {
     return await response.text()
   }
 
+  /** The bytes of a file, for a download. */
+  async requestBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+    const response = await this.response(path, init)
+    return await response.blob()
+  }
+
   private async response(path: string, init: RequestInit): Promise<Response> {
     const url = this.url(path)
     const token = await this.getAccessToken()

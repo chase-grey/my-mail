@@ -5,3 +5,20 @@
 .mail-look { min-height: 2.5rem; font-size: 0.85rem; }
 .mail-frame { overflow-x: auto; overflow-y: hidden; border-radius: 8px; }
 .mail-frame iframe { display: block; width: 100%; height: 0; border: 0; transform-origin: 0 0; }
+
+/* the files that came with a message, above it */
+.mail-files { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; padding: 0; list-style: none; }
+.mail-files li { min-width: 0; max-width: 100%; }
+.mail-file { display: flex; align-items: center; gap: 0.5rem; max-width: 100%; min-height: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; text-align: left; }
+.mail-file:hover { background: var(--surface-2); }
+.mail-file.is-busy { opacity: 0.7; }
+.mail-file img { flex: none; width: 2rem; height: 2rem; margin-left: -0.4rem; border-radius: 5px; object-fit: cover; }
+.mail-file .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-file small { flex: none; font-variant-numeric: tabular-nums; }
+.thread-head + .mail-files { margin-top: 0; }
+.mail-files + .mail-body, .reader .mail-files + .mail-body { margin-top: 0.5rem; }
+@media (min-width: 60rem) {
+  .reader .mail-files { margin-top: 0.75rem; }
+  .reader .thread-head + .mail-files { margin-top: 0; }
+  .reader .mail-files + .mail-body:last-child { margin-bottom: 1.25rem; }
+}

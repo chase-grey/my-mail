@@ -1,6 +1,7 @@
 import { chunk, type ScanMessage } from '../domain/cleanup'
 import { describeOutlookRule, type OutlookRuleBody } from '../domain/outlookRules'
 import { readable, trimForModel } from '../domain/text'
+import type { Attachment } from '../domain/attachments'
 import type { MailContent } from '../domain/mailHtml'
 import type { Header } from '../domain/unsubscribe'
 import { readJunk, readShared, writeShared } from '../domain/triage'
@@ -28,6 +29,7 @@ type GraphMessage = {
   isDraft?: boolean
   parentFolderId?: string
 }
+type GraphAttachment = { '@odata.type'?: string; id: string; name?: string; size?: number; contentType?: string | null; contentId?: string | null }
 type GraphFolder = { id: string; displayName: string }
 type GraphRule = { id: string; displayName: string; isEnabled: boolean; sequence: number; conditions?: Record<string, unknown>; actions?: Record<string, unknown>; exceptions?: { bodyOrSubjectContains?: string[] | null } | null }
 type BatchResponse = { responses: { id: string; status: number; headers?: Record<string, string>; body?: unknown }[] }
@@ -51,6 +53,8 @@ export const scanPageSize = 500
 export const batchLimit = 20
 export const moveAttempts = 6
 export const contentKept = 40
+export const filesKept = 24
+const attachmentSelect = 'id,name,size,contentType,isInline'
 
 const retryable = (status: number) => status === 429 || status === 424 || status >= 500
 
@@ -124,6 +128,10 @@ export class MailProvider {
   /** Off once Graph refuses the verdict property, so mail keeps loading and only the category is shared. */
   private verdictsOnMessages = true
   private readonly contents = new Map<string, Promise<MailContent>>()
+  private readonly lists = new Map<string, Promise<Attachment[]>>()
+  private readonly files = new Map<string, Promise<Blob>>()
+  /** Off once Graph refuses to name a file's content id without its bytes; pictures set in the text are then listed as files. */
+  private contentIds = true
 
   constructor(
     private readonly graph: GraphClient,
@@ -434,6 +442,54 @@ export class MailProvider {
     for (const oldest of this.contents.keys()) {
       if (this.contents.size <= contentKept) break
       this.contents.delete(oldest)
+    }
+    return asked
+  }
+
+  /**
+   * The files that came with a message: names and sizes, never the bytes. A link to a file kept elsewhere is left out;
+   * there is nothing of it in the mailbox to hand over. A message attached to this one is listed as a file that opens in a mail app.
+   */
+  attachments(id: string): Promise<Attachment[]> {
+    const known = this.lists.get(id)
+    if (known) return known
+    const path = `/me/messages/${encodeURIComponent(id)}/attachments?$select=${attachmentSelect}`
+    const read = async (): Promise<GraphAttachment[]> => {
+      if (this.contentIds) {
+        try {
+          return (await this.graph.request<{ value: GraphAttachment[] }>(`${path},microsoft.graph.fileAttachment/contentId`)).value
+        } catch (error) {
+          if (!(error instanceof GraphError && error.status === 400)) throw error
+          this.contentIds = false
+        }
+      }
+      return (await this.graph.request<{ value: GraphAttachment[] }>(path)).value
+    }
+    const asked = read().then((found) => found.filter((item) => !item['@odata.type']?.endsWith('referenceAttachment')).map((item): Attachment => {
+      const name = item.name?.trim() || 'attachment'
+      const isMail = Boolean(item['@odata.type']?.endsWith('itemAttachment'))
+      return { id: item.id, name: isMail && !/\.(eml|msg|ics|vcf)$/i.test(name) ? `${name}.eml` : name, size: item.size ?? 0, type: isMail ? 'message/rfc822' : item.contentType?.trim() || 'application/octet-stream', contentId: item.contentId?.trim() || undefined }
+    }))
+    asked.catch(() => this.lists.delete(id))
+    this.lists.set(id, asked)
+    for (const oldest of this.lists.keys()) {
+      if (this.lists.size <= contentKept) break
+      this.lists.delete(oldest)
+    }
+    return asked
+  }
+
+  /** One file's bytes. The last few are remembered, so a picture already shown downloads without asking again. */
+  attachment(id: string, file: Pick<Attachment, 'id' | 'type'>): Promise<Blob> {
+    const key = `${id}/${file.id}`
+    const known = this.files.get(key)
+    if (known) return known
+    const asked = this.graph.requestBlob(`/me/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(file.id)}/$value`).then((bytes) => new Blob([bytes], { type: file.type }))
+    asked.catch(() => this.files.delete(key))
+    this.files.set(key, asked)
+    for (const oldest of this.files.keys()) {
+      if (this.files.size <= filesKept) break
+      this.files.delete(oldest)
     }
     return asked
   }

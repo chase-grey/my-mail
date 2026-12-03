@@ -10,7 +10,7 @@ import type { ComposeActions, DraftAttachment } from '../data/compose'
 import { CleanupView, type CleanupActions } from '../views/CleanupView'
 import { Compose, type ComposeRequest } from '../views/Compose'
 import { InboxView } from '../views/InboxView'
-import { BodySource, KnownSender } from '../views/MailBody'
+import { BodySource, FileSource, KnownSender, type FileActions } from '../views/MailBody'
 import { FoldersView } from '../views/FoldersView'
 import { ReceiptsView } from '../views/ReceiptsView'
 import { RulesView } from '../views/RulesView'
@@ -73,6 +73,23 @@ const contents: Record<string, MailContent> = {
   m2: { text: 'Your second installment is due January 31.\n\nAmount due: $2,140.00\n\nPay online at https://example.com/pay or by mail.\n\nLinden County Treasurer' },
   m3: { html: '<html><body><div style="font-family:Calibri,sans-serif;font-size:11pt;color:rgb(0,0,0)">I can drive if someone else books the place. Are we still thinking the second weekend of February?</div><div style="font-family:Calibri,sans-serif;font-size:11pt;color:rgb(0,0,0)"><br>The listing is <a href="https://example.com/cabin">here</a>.</div></body></html>', text: '' },
   m5: { html: mailing, text: '' },
+  // A picture set in the text travels with the message; the two beside it are files.
+  m12: { html: '<html><body><p>Found these in the attic, thought you would want them.</p><p><img src="cid:porch@attic" width="480" alt="the porch"></p><p>Ida</p></body></html>', text: '' },
+}
+// What came with a message: a statement on the tax notice, photos from the attic.
+const photo = (label: string, fill: string) => new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="480" height="320" fill="${fill}"/><text x="240" y="172" font-family="sans-serif" font-size="30" fill="#fff" text-anchor="middle">${label}</text></svg>`], { type: 'image/svg+xml' })
+const attachedTo: Record<string, { id: string; name: string; size: number; type: string; contentId?: string }[]> = {
+  m2: [{ id: 'f1', name: 'statement-2026-second-installment.pdf', size: 184_000, type: 'application/pdf' }],
+  m12: [
+    { id: 'p0', name: 'porch.svg', size: 2_400_000, type: 'image/svg+xml', contentId: '<porch@attic>' },
+    { id: 'p1', name: 'IMG_0412.svg', size: 3_100_000, type: 'image/svg+xml' },
+    { id: 'p2', name: 'IMG_0413.svg', size: 2_750_000, type: 'image/svg+xml' },
+    { id: 'p3', name: 'who is who.docx', size: 18_000, type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+  ],
+}
+const readFiles: FileActions = {
+  list: async (message) => { await wait(300); return attachedTo[message.id] ?? [] },
+  read: async (_message, file) => { await wait(500); return file.type.startsWith('image/') ? photo(file.name.replace('.svg', ''), file.id === 'p1' ? '#7a5c3e' : file.id === 'p2' ? '#3e5c7a' : '#5c7a3e') : new Blob(['made up'], { type: file.type }) },
 }
 // The receipts are from senders I know, so their pictures load on opening; the inbox mailing waits for `load images`.
 const knowsSender = (message: Message) => message.id.startsWith('r')
@@ -178,7 +195,7 @@ function Preview() {
     restoreAll: async (messages) => { await wait(500); const ids = new Set(messages.map((message) => message.id)); setItems((current) => rankTriaged([...current, ...everything.filter((item) => ids.has(item.message.id) && !current.includes(item))])) },
   }
 
-  return <KnownSender value={knowsSender}><BodySource value={readBody}><ThreadContext value={threads}><Shell view={view} views={['inbox', 'search', 'folders', 'receipts', 'cleanup', 'rules', 'settings']} counts={{ inbox: groupInbox(items.filter((item) => !kept[item.message.id])).needsMe.length }} busy={params.has('busy')} alert={params.has('error')} canRefresh links={[{ label: 'open my brain', onSelect: () => {} }]} onView={setView} onRefresh={() => setItems(seed)} onCompose={() => setComposing({ mode: 'new' })}>
+  return <KnownSender value={knowsSender}><BodySource value={readBody}><FileSource value={readFiles}><ThreadContext value={threads}><Shell view={view} views={['inbox', 'search', 'folders', 'receipts', 'cleanup', 'rules', 'settings']} counts={{ inbox: groupInbox(items.filter((item) => !kept[item.message.id])).needsMe.length }} busy={params.has('busy')} alert={params.has('error')} canRefresh links={[{ label: 'open my brain', onSelect: () => {} }]} onView={setView} onRefresh={() => setItems(seed)} onCompose={() => setComposing({ mode: 'new' })}>
     {view === 'inbox' && <InboxView items={items} kept={kept} read busy={params.has('busy') ? 'checking mail' : loading ? 'loading more' : undefined} connection="connected"
       snoozes={params.has('snoozed') ? [{ messageId: 's1', until: new Date(Date.now() + 86_400_000).toISOString(), subject: 'Renew passport', from: 'Travel Office' }] : []} actions={actions} onConnect={async () => {}} more={!params.has('empty') && pages < olderPages}
       onMore={async () => { setLoading(true); await wait(700); setItems((current) => [...current, ...older(pages)]); setPages(pages + 1); setLoading(false) }} />}
@@ -192,7 +209,7 @@ function Preview() {
       onDraft={actions.draft.bind(undefined, composing.message)}
       onSent={() => composing.onSent?.()} onClose={(text) => { setComposing(undefined); if (text) setNote({ key: Date.now(), text }) }} />}
     <Toast toast={note} onDone={() => setNote(undefined)} />
-  </Shell></ThreadContext></BodySource></KnownSender>
+  </Shell></ThreadContext></FileSource></BodySource></KnownSender>
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Preview /></StrictMode>)

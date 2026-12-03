@@ -31,7 +31,7 @@ import { Toast, type ToastState } from './ui'
 import { CleanupView, type CleanupActions, type CleanupState } from './views/CleanupView'
 import { Compose, type ComposeRequest } from './views/Compose'
 import { InboxView } from './views/InboxView'
-import { BodySource, KnownSender } from './views/MailBody'
+import { BodySource, FileSource, KnownSender, type FileActions } from './views/MailBody'
 import { InstallBanner, InstallStep, hasInstallStep } from './views/InstallOffer'
 import { FoldersView, type FolderActions } from './views/FoldersView'
 import { ReceiptsView, type ReceiptActions } from './views/ReceiptsView'
@@ -1146,13 +1146,14 @@ export default function App() {
   const known = useMemo(() => knownSenders(automation.decisions), [automation.decisions])
   const isKnown = useCallback((message: Message) => known.has(message.from.address.trim().toLowerCase()), [known])
   const readBody = useMemo(() => services && ((message: Message) => services.mail.content(message.id)), [services])
+  const readFiles = useMemo((): FileActions | undefined => services && { list: (message) => services.mail.attachments(message.id), read: (message, file) => services.mail.attachment(message.id, file) }, [services])
 
   const links: ShellLink[] = [
     ...(settings.brainUrl ? [{ label: 'open my brain', onSelect: () => window.open(besideThisApp(settings.brainUrl), '_blank', 'noreferrer') }] : []),
     ...(install.canPrompt ? [{ label: 'install app', onSelect: () => void install.install() }] : []),
   ]
 
-  return <KnownSender value={isKnown}><BodySource value={connected ? readBody : undefined}><ThreadContext value={connected ? threadActions : undefined}><Shell view={view} views={connected ? ['inbox', 'search', 'folders', 'receipts', 'cleanup', 'rules', 'settings'] : ['inbox', 'rules', 'settings']} counts={connected ? { inbox: needsMe } : undefined} busy={Boolean(busy)} alert={Boolean(error)} canRefresh={connected && !busy} links={links} onView={go} onRefresh={() => services && void run(services, { settings })} onCompose={connected ? () => setComposing({ mode: 'new' }) : undefined}>
+  return <KnownSender value={isKnown}><BodySource value={connected ? readBody : undefined}><FileSource value={connected ? readFiles : undefined}><ThreadContext value={connected ? threadActions : undefined}><Shell view={view} views={connected ? ['inbox', 'search', 'folders', 'receipts', 'cleanup', 'rules', 'settings'] : ['inbox', 'rules', 'settings']} counts={connected ? { inbox: needsMe } : undefined} busy={Boolean(busy)} alert={Boolean(error)} canRefresh={connected && !busy} links={links} onView={go} onRefresh={() => services && void run(services, { settings })} onCompose={connected ? () => setComposing({ mode: 'new' }) : undefined}>
     {view === 'inbox' && installFirst && <InstallStep install={install} onSkip={() => setInstallSkipped(true)} />}
     {view === 'inbox' && connected && <InstallBanner install={install} />}
     {view === 'inbox' && !installFirst && <InboxView items={triaged} kept={kept} read={read} busy={busy} error={error} connection={connection} archiveAfterReply={settings.archiveAfterReply} snoozes={automation.snoozes} actions={actions} more={more} onMore={(sweeping) => services ? loadMore(services, { settings }, !sweeping) : undefined}
@@ -1167,5 +1168,5 @@ export default function App() {
       onDraft={settings.anthropicApiKey ? (strong, instruction, written) => actions.draft(composing.mode === 'forward' || composing.mode === 'draft' ? undefined : composing.message, strong, instruction, written) : undefined}
       onSent={() => sent(composing)} onClose={(note) => { setComposing(undefined); setComposed((count) => count + 1); if (note) setComposeNote({ key: Date.now(), text: note }) }} />}
     <Toast toast={composeNote} onDone={() => setComposeNote(undefined)} />
-  </Shell></ThreadContext></BodySource></KnownSender>
+  </Shell></ThreadContext></FileSource></BodySource></KnownSender>
 }

@@ -44,6 +44,47 @@ describe('mail provider', () => {
     expect(fetcher.mock.calls.length).toBe(before + 1)
   })
 
+  it('lists the files on a message once, without their bytes, and leaves out links to files kept elsewhere', async () => {
+    const fetcher = vi.fn(async (_url: string) => new Response(JSON.stringify({ value: [
+      { '@odata.type': '#microsoft.graph.fileAttachment', id: 'a1', name: 'tax.pdf', size: 2048, contentType: 'application/pdf', isInline: false },
+      { '@odata.type': '#microsoft.graph.fileAttachment', id: 'a2', name: 'porch.jpg', size: 10, contentType: 'image/jpeg', isInline: true, contentId: 'porch@attic' },
+      { '@odata.type': '#microsoft.graph.itemAttachment', id: 'a3', name: 'Re: cabin', size: 900 },
+      { '@odata.type': '#microsoft.graph.referenceAttachment', id: 'a4', name: 'shared.xlsx', size: 0 },
+    ] }), { status: 200 }))
+    const mail = new MailProvider(new GraphClient(async () => 'token', fetcher as unknown as typeof fetch, 'https://graph.example', mailDefaultHeaders))
+    const expected = [
+      { id: 'a1', name: 'tax.pdf', size: 2048, type: 'application/pdf', contentId: undefined },
+      { id: 'a2', name: 'porch.jpg', size: 10, type: 'image/jpeg', contentId: 'porch@attic' },
+      { id: 'a3', name: 'Re: cabin.eml', size: 900, type: 'message/rfc822', contentId: undefined },
+    ]
+    expect(await mail.attachments('m/1')).toEqual(expected)
+    expect(await mail.attachments('m/1')).toEqual(expected)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(fetcher.mock.calls[0][0]).toBe('https://graph.example/me/messages/m%2F1/attachments?$select=id,name,size,contentType,isInline,microsoft.graph.fileAttachment/contentId')
+  })
+
+  it('still lists the files when graph will not name a content id, and stops asking for one', async () => {
+    const fetcher = vi.fn(async (url: string) => url.includes('contentId') ? new Response('{}', { status: 400 }) : new Response(JSON.stringify({ value: [{ id: 'a1', name: 'tax.pdf', size: 2048, contentType: 'application/pdf' }] }), { status: 200 }))
+    const mail = new MailProvider(new GraphClient(async () => 'token', fetcher as unknown as typeof fetch, 'https://graph.example'))
+    expect((await mail.attachments('m1')).map((file) => file.name)).toEqual(['tax.pdf'])
+    await mail.attachments('m2')
+    expect(fetcher.mock.calls.map(([url]) => url.includes('contentId'))).toEqual([true, false, false])
+  })
+
+  it('reads the bytes of a file once, as the kind the message says it is, and asks again after a failure', async () => {
+    let fail = true
+    const fetcher = vi.fn(async (_url: string) => fail ? new Response('{}', { status: 503 }) : new Response(new Uint8Array([1, 2, 3]), { status: 200 }))
+    const mail = new MailProvider(new GraphClient(async () => 'token', fetcher as unknown as typeof fetch, 'https://graph.example'))
+    const file = { id: 'a 1', type: 'image/jpeg' }
+    await expect(mail.attachment('m/1', file)).rejects.toBeInstanceOf(GraphError)
+    fail = false
+    const bytes = await mail.attachment('m/1', file)
+    expect([bytes.type, bytes.size]).toEqual(['image/jpeg', 3])
+    await mail.attachment('m/1', file)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher.mock.calls[1][0]).toBe('https://graph.example/me/messages/m%2F1/attachments/a%201/$value')
+  })
+
   it('follows pages until it has the count asked for, and asks for older mail by date', async () => {
     const graphMessage = (id: string) => ({ id, receivedDateTime: '2026-11-02T15:00:00Z', isRead: true, webLink: 'w' })
     const request = vi.fn(async (path: string) => path === 'next'

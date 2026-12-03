@@ -65,6 +65,10 @@ Opening mail tells its sender nothing. The frame loads pictures and fonts only f
 
 In dark mode every message is darkened, whatever colours it was sent with. Each one has a `light mode` switch right above it for the message that cannot be read dark, and `dark mode` to switch back. In light mode mail is shown as sent and there is no switch (`mailLook`). Mail that was sent dark is left as it is. Do not show mail on a white card in dark mode unless that switch was used.
 
+## attachments
+
+An open message shows what came with it, wherever it is opened: the files in a row above the message, each with its name and size and a thumbnail when it is a picture, and a press downloads it (`FileRow` in `src/views/MailBody.tsx`). A picture the message sets in its own text shows there, in the text, and is not listed again; any other picture is listed, so nothing that was sent goes unseen (`placeAttachments`). These come from the mailbox, not from the sender, so they load for anyone and need no `load images`. A file is only ever downloaded: do not open one inside the app, where a page among the files could act as the app. The list of files is read only for a message that has some, and only names and sizes until a picture is shown or a file is pressed.
+
 ## compose
 
 All mail is written in one screen (`Compose`): new message, reply, reply all, forward. Nothing sends the user to Outlook to finish a message. Do not add a second place that writes or sends mail, and do not add a link out to Outlook for something compose can do. Closing compose keeps what was written as an Outlook draft; only `discard` throws it away.
