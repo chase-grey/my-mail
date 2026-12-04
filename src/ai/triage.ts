@@ -180,7 +180,6 @@ export function buildDraftRequest(model: string, message: Message | undefined, c
   ] : []
   return {
     model,
-    max_tokens: 1024,
     system: draftSystemPrompt(context),
     messages: [{ role: 'user', content: [...ask, ...answering].join('\n') }],
   }

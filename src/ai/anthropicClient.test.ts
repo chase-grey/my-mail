@@ -13,7 +13,7 @@ describe('anthropic client', () => {
     expect(fetcher).toHaveBeenCalledWith('https://api.anthropic.com/v1/messages', expect.objectContaining({ method: 'POST' }))
     const init = fetcher.mock.calls[0][1] as RequestInit
     expect(init.headers).toMatchObject({ 'x-api-key': 'sk-ant-test', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' })
-    expect(JSON.parse(init.body as string)).toMatchObject({ model: 'claude-sonnet-5-5', system: 'sys', max_tokens: 1024 })
+    expect(JSON.parse(init.body as string)).toMatchObject({ model: 'claude-sonnet-5-5', system: 'sys', max_tokens: 16_000 })
     expect(textOf(response.content)).toBe('checking')
     expect(toolUses(response.content)).toEqual([{ type: 'tool_use', id: 'tu1', name: 'list_notes', input: { folder: '70 Goals' } }])
   })

@@ -62,7 +62,7 @@ export function answerSystemPrompt(context: SearchPrompt): string {
 }
 
 export function buildAnswerRequest(model: string, question: string, hits: SearchHit[], context: SearchPrompt): MessagesRequest {
-  return { model, max_tokens: 2048, system: answerSystemPrompt(context), messages: [{ role: 'user', content: `${question}\n\n${hitsText(hits)}` }] }
+  return { model, system: answerSystemPrompt(context), messages: [{ role: 'user', content: `${question}\n\n${hitsText(hits)}` }] }
 }
 
 /** Reads what the search found and answers the question, citing messages by number. */
