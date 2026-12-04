@@ -18,6 +18,18 @@ describe('anthropic client', () => {
     expect(toolUses(response.content)).toEqual([{ type: 'tool_use', id: 'tu1', name: 'list_notes', input: { folder: '70 Goals' } }])
   })
 
+  it('asks for a fallback model on fable, and on nothing else', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ id: 'msg', stop_reason: 'end_turn', content: [] }), { status: 200 }))
+    const client = new AnthropicClient('sk-ant-test', fetcher)
+    await client.createMessage({ model: 'claude-fable-5-2', messages: [] })
+    await client.createMessage({ model: 'claude-opus-5-5', messages: [] })
+    const [fable, opus] = fetcher.mock.calls.map((call) => (call as unknown as [string, RequestInit])[1])
+    expect(fable.headers).toMatchObject({ 'anthropic-beta': 'server-side-fallback-2026-07-01' })
+    expect(JSON.parse(fable.body as string)).toMatchObject({ fallbacks: 'default' })
+    expect(opus.headers).not.toHaveProperty('anthropic-beta')
+    expect(JSON.parse(opus.body as string)).not.toHaveProperty('fallbacks')
+  })
+
   it('surfaces the status on failure', async () => {
     const client = new AnthropicClient('bad', async () => new Response('{"error":"auth"}', { status: 401 }))
     await expect(client.createMessage({ model: 'm', messages: [] })).rejects.toMatchObject({ status: 401 })

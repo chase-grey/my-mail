@@ -1,6 +1,6 @@
 export const defaultModel = 'claude-haiku-5-5'
 export const defaultStrongModel = 'claude-sonnet-5-5'
-export const modelOptions = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'] as const
+export const modelOptions = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'] as const
 
 export type Settings = {
   anthropicApiKey: string

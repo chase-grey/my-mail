@@ -19,6 +19,9 @@ export class AnthropicError extends Error {
   }
 }
 
+/** Fable's safety classifiers can decline a request. A benign one flagged by mistake is run again on another model by the api, instead of coming back with nothing said. */
+const takesFallbacks = (model: string) => /^claude-fable-5-[12]/.test(model)
+
 export class AnthropicClient {
   constructor(
     private readonly apiKey: string,
@@ -27,6 +30,7 @@ export class AnthropicClient {
   ) {}
 
   async createMessage(request: MessagesRequest): Promise<MessagesResponse> {
+    const fallbacks = takesFallbacks(request.model)
     const response = await this.fetcher(`${this.baseUrl}/messages`, {
       method: 'POST',
       headers: {
@@ -34,8 +38,9 @@ export class AnthropicClient {
         'x-api-key': this.apiKey,
         'anthropic-version': '2023-06-01',
         'anthropic-dangerous-direct-browser-access': 'true',
+        ...(fallbacks ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}),
       },
-      body: JSON.stringify({ max_tokens: 1024, ...request }),
+      body: JSON.stringify({ max_tokens: 1024, ...request, ...(fallbacks ? { fallbacks: 'default' } : {}) }),
     })
     if (!response.ok) throw new AnthropicError(response.status, await response.text())
     return await response.json() as MessagesResponse
