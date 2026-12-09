@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { describeCleared, describeGroup, likelyNoise, type SenderGroup } from '../domain/cleanup'
 import { ruleActionLabel } from '../domain/rules'
 import { categoryLabel } from '../domain/triage'
@@ -42,30 +42,39 @@ export type CleanupActions = {
 function SenderRow({ group, noise, marked, onMark, onError, actions }: { group: SenderGroup; noise: boolean; marked?: boolean; onMark?: (on: boolean) => void; onError: (text?: string) => void; actions: CleanupActions }) {
   const [working, setWorking] = useState(false)
   const [note, setNote] = useState<string>()
+  // Nothing below a row moves when it is acted on: the row keeps the height it had when it was pressed.
+  const item = useRef<HTMLLIElement>(null)
+  const [held, setHeld] = useState<number>()
+  const done = Boolean(group.cleared || marked)
   const perform = (work: () => Promise<void>) => {
+    setHeld(item.current?.getBoundingClientRect().height)
     setWorking(true); onError(undefined)
     void work().catch((error: unknown) => onError(error instanceof Error ? error.message.toLowerCase() : 'that failed')).finally(() => setWorking(false))
   }
   const mark = (on: boolean) => perform(async () => { await actions.markNotNoise(group, on); onMark?.(on) })
-  return <li className={`row sender${working ? ' is-working' : ''}${group.cleared || marked ? ' is-cleared' : ''}`}>
+  return <li ref={item} className={`row sender${working ? ' is-working' : ''}${done ? ' is-cleared' : ''}`} style={done && held ? { minHeight: held } : undefined}>
     <div className="row-main">
       <span className="row-title" title={group.address}>{group.name}{group.kind && <span className={`chip${noise ? '' : ' is-quiet'}`}>{categoryLabel[group.kind]}</span>}</span>
-      {group.cleared || marked
+      {done
         ? <small className="sender-done" role="status">{group.cleared ? describeCleared(group) : 'not noise'}</small>
         : <small>{[describeGroup(group), note].filter(Boolean).join(' · ')}</small>}
     </div>
-    {group.cleared || marked ? <div className="row-buttons">
-      <button type="button" disabled={working} onClick={() => group.cleared ? perform(() => actions.undoSender(group)) : mark(false)}>undo</button>
-    </div> : <div className="row-buttons">
-      <button type="button" className={noise ? 'is-suggested' : ''} disabled={working} onClick={() => perform(() => actions.blockSender(group, 'archive'))}>archive all + rule</button>
-      <Menu label={`more for ${group.name}`} items={[
-        ...(noise ? [{ label: 'not noise', onSelect: () => mark(true) }] : []),
-        { label: 'archive all', onSelect: () => perform(() => actions.archiveSender(group)) },
-        { label: 'unsubscribe', onSelect: () => perform(async () => setNote(await actions.unsubscribe(group))) },
-        { label: 'delete all + rule', onSelect: () => perform(() => actions.blockSender(group, 'delete')) },
-        { label: 'delete all', onSelect: () => perform(() => actions.deleteSender(group)) },
-      ]} />
-    </div>}
+    {/* The row's own buttons stay in place, hidden, under undo, so the name beside them wraps the same as before. */}
+    <div className="row-hold">
+      <div className="row-buttons">
+        <button type="button" className={noise ? 'is-suggested' : ''} disabled={working || done} onClick={() => perform(() => actions.blockSender(group, 'archive'))}>archive all + rule</button>
+        <Menu label={`more for ${group.name}`} items={[
+          ...(noise ? [{ label: 'not noise', onSelect: () => mark(true) }] : []),
+          { label: 'archive all', onSelect: () => perform(() => actions.archiveSender(group)) },
+          { label: 'unsubscribe', onSelect: () => perform(async () => setNote(await actions.unsubscribe(group))) },
+          { label: 'delete all + rule', onSelect: () => perform(() => actions.blockSender(group, 'delete')) },
+          { label: 'delete all', onSelect: () => perform(() => actions.deleteSender(group)) },
+        ]} />
+      </div>
+      {done && <div className="row-buttons">
+        <button type="button" disabled={working} onClick={() => group.cleared ? perform(() => actions.undoSender(group)) : mark(false)}>undo</button>
+      </div>}
+    </div>
   </li>
 }
 
@@ -95,9 +104,19 @@ export function CleanupView({ state, actions, onError }: { state: CleanupState; 
   const byItself = (group: SenderGroup) => Boolean(group.cleared && group.ruled && madeFor.has(group.address))
   const cleared = new Map(state.groups.filter(byItself).map((group) => [group.address, group]))
   const madeShown = showMade ? made : made.slice(0, 15)
-  const noise = state.groups.filter((group) => !byItself(group) && (suggested(group) || isMarked(group)))
+  // A sender stays in the section it was first listed in until the next scan, whatever happens to its mail in between.
+  const [placed, setPlaced] = useState<Record<string, boolean>>({})
+  const inNoise = (group: SenderGroup) => placed[group.address] ?? suggested(group)
+  const unplaced = state.done ? state.groups.filter((group) => !(group.address in placed)) : []
+  if (unplaced.length) setPlaced({ ...placed, ...Object.fromEntries(unplaced.map((group) => [group.address, suggested(group)])) })
+  if (!state.done && Object.keys(placed).length) setPlaced({})
+  // Old mail keeps its card for the visit once it has been shown, so clearing the last of it moves nothing up.
+  const hasOld = state.old.count > 0 || Boolean(state.swept)
+  const [hadOld, setHadOld] = useState(false)
+  if (hasOld !== hadOld && (hasOld || !state.done)) setHadOld(hasOld)
+  const noise = state.groups.filter((group) => !byItself(group) && inNoise(group))
   const left = (groups: SenderGroup[]) => groups.filter((group) => !group.cleared)
-  const rest = state.groups.filter((group) => !byItself(group) && !suggested(group) && !isMarked(group))
+  const rest = state.groups.filter((group) => !byItself(group) && !inNoise(group))
   const row = (group: SenderGroup) => <SenderRow key={group.address} group={group} noise={suggested(group)} marked={isMarked(group)} onMark={(on) => setMarked((current) => on ? [...current, group.address] : current.filter((address) => address !== group.address))} onError={onError} actions={actions} />
   const shown = showAll ? rest : rest.slice(0, 15)
 
@@ -115,10 +134,10 @@ export function CleanupView({ state, actions, onError }: { state: CleanupState; 
       {made.length > madeShown.length && <div className="actions"><button className="link" type="button" onClick={() => setShowMade(true)}>show all {made.length}</button></div>}
     </Card>}
 
-    {(state.old.count > 0 || Boolean(state.swept)) && <Card title="old mail" className="is-wide">
-      {state.old.count > 0 && <div className="suggest">
+    {(hasOld || hadOld) && <Card title="old mail" className="is-wide">
+      {(state.old.count > 0 || !state.swept) && <div className="suggest">
         <span>{[`${state.old.count.toLocaleString()} older than 30 days`, state.old.unread > 0 && `${state.old.unread.toLocaleString()} unread`, state.old.flagged > 0 && `${state.old.flagged.toLocaleString()} flagged stay`].filter(Boolean).join(' · ')}</span>
-        <button className="primary" type="button" disabled={Boolean(state.working)} onClick={() => void actions.archiveOld()}>archive all</button>
+        <button className="primary" type="button" disabled={Boolean(state.working) || !state.old.count} onClick={() => void actions.archiveOld()}>archive all</button>
       </div>}
       {Boolean(state.swept) && <div className="suggest">
         <span>archived {state.swept!.toLocaleString()}</span>

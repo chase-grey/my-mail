@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CleanupView, type CleanupActions, type CleanupState } from './CleanupView'
@@ -37,4 +38,18 @@ it('keeps an undo once the old mail is gone, and shows nothing when there was no
   expect(swept).toContain('undo')
   expect(swept).not.toContain('older than 30 days')
   expect(render({})).not.toContain('old mail')
+})
+
+// AGENTS.md, "clean up holds still": a confirmed row is the size it was, so nothing below it moves.
+it('keeps a cleared sender\'s chip and buttons in the row, under undo', () => {
+  const message = { id: 'a', from: { name: 'Trail Club', address: 'news@trail.example.com' }, subject: 'This week', preview: '', receivedAt: '2026-12-01T00:00:00Z', isRead: false, flagged: false }
+  const group = { address: message.from.address, name: message.from.name, count: 4, unread: 4, flagged: 0, latest: message.receivedAt, oldest: message.receivedAt, ids: ['a'], sample: message, kind: 'newsletter' as const, kindConfidence: 0.9 }
+  const html = render({ groups: [{ ...group, cleared: 'archive', ruled: true }] })
+  expect(html).toContain('archived 4 · rule added')
+  expect(html).toContain('undo')
+  expect(html).toContain('class="chip"')
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>archive all \+ rule</)
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
+  expect(css).not.toMatch(/\.sender\.is-cleared[^{]*\{[^}]*display:\s*none/)
+  expect(css).toMatch(/\.sender-done \{[^}]*white-space: nowrap/)
 })

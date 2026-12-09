@@ -96,8 +96,12 @@ a { color: var(--accent); }
 .sender { transition: opacity var(--move); }
 .sender.is-working { opacity: 0.45; }
 .sender.is-cleared .row-title { color: var(--muted); }
-.sender.is-cleared .chip { display: none; }
-.sender-done { color: var(--accent); font-weight: 600; animation: rise var(--move) var(--ease); }
+/* A confirmed row is the size it was: the chip and the buttons keep their room, and the confirmation stays on one line. */
+.sender.is-cleared .chip { visibility: hidden; }
+.row-hold { display: grid; align-items: center; justify-items: end; }
+.row-hold > * { grid-area: 1 / 1; }
+.sender.is-cleared .row-hold > :first-child { visibility: hidden; }
+.sender-done { overflow: hidden; color: var(--accent); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; animation: rise var(--move) var(--ease); }
 .sender-done::before { content: "✓ "; }
 .suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }
 .suggest span { flex: 1 1 14rem; }

@@ -140,6 +140,10 @@ Mail sorted as promo is archived and its sender given an archive rule without a 
 
 Clean up says what was made: `rules made`, at the top, lists the rules made on their own in the last week (`recentAutoRules`), then they are only on the rules screen. One made this visit has `undo`, which brings the mail back; an earlier one has `remove rule`. Either way the sender is kept in `noRules` and is not given another.
 
+## clean up holds still
+
+Acting on a sender in clean up moves nothing else on the screen. The row stays where it is and stays the size it was: its chip and buttons keep their room under `undo`, the confirmation is one line, and the row holds the height it had when it was pressed. A sender stays in the section it was first listed in until the next scan, and the old mail card stays for the visit once it has been shown. Do not remove a row, change its height, move it between sections, or add or take away anything above the lists in answer to a press. Check a change here by measuring the rows below the one pressed, on the phone and both desktop sizes. `rules made` does not hold to this yet: `undo` and `remove rule` there still take the row away.
+
 ## old mail
 
 Mail older than 30 days (`oldAfterDays` in `src/domain/triage.ts`) asks for nothing. It never counts as needs me, is never read by a model, and a rule never flags it or makes a task of it. Anything new that surfaces mail or acts on it goes through `isOld` first. Chase can still flag or make a task of an old message by hand.
