@@ -153,6 +153,8 @@ a { color: var(--accent); }
 .mail-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.9rem; }
 .item.is-open .mail-subject, .item.is-open .mail-summary { white-space: normal; overflow-wrap: anywhere; }
+/* The two row buttons sit one over the other, so the longer label costs the sender and subject no room. */
+.quicks { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
 .quick { flex: none; min-height: 2.5rem; padding: 0 0.5rem; border-radius: 999px; color: var(--muted); font-size: 0.85rem; white-space: nowrap; transition: background var(--quick), color var(--quick), scale var(--quick); }
 .quick.is-suggested { color: var(--accent); font-weight: 600; }
 .quick:hover { background: var(--surface-2); }

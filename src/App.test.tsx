@@ -35,8 +35,8 @@ it('shows triaged mail with the suggested action highlighted and kept mail folde
   expect(html).not.toContain('in inbox ·')
   expect(html).toContain('mom asks about sunday dinner')
   expect(html).not.toContain('is-loud')
-  // Every row has the same two buttons in the same order; the verdict only marks one of them.
-  expect(html.match(/class="quick[^"]*"[^>]*>[^<]+/g)?.map((button) => button.replace(/.*>/, ''))).toEqual(['archive', 'to do', 'archive', 'to do', 'archive', 'to do'])
+  // Every row has the same two buttons in the same order; the verdict only marks archive.
+  expect(html.match(/class="quick[^"]*"[^>]*>[^<]+/g)?.map((button) => button.replace(/.*>/, ''))).toEqual(['archive', 'archive + rule', 'archive', 'archive + rule', 'archive', 'archive + rule'])
   expect(html).toMatch(/class="quick is-suggested"[^>]*>archive</)
   expect(html).not.toMatch(/class="quick[^"]*"[^>]*>reply</)
   // Nothing sits above the list but needs me: rule suggestions live on the rules screen.

@@ -124,13 +124,13 @@ const ActButton = ({ act }: { act: Act }) => <button type="button" className={ac
 const asMenu = (acts: Act[]): MenuItem[] => acts.map((act) => ({ label: act.label, disabled: act.disabled, onSelect: act.run }))
 
 /**
- * The full message. On a phone it opens under its row, whose archive and to do sit just above, so it adds only the rest.
+ * The full message. On a phone it opens under its row, whose archive and archive + rule sit just above, so it adds only the rest.
  * In the reading pane it has no buttons at all: the bar above the pane acts on it.
  */
 function Detail({ item, pane, on }: { item: InboxThread; pane: boolean; on: Handlers }) {
   const { message, triage } = item
   const acts = mailActs([item], on, { archive: () => on.archive(item), task: () => on.task(item), snooze: () => on.snooze(item), remove: () => on.remove(item) })
-  const shown = acts.main.filter((act) => act.label !== 'archive' && act.label !== 'to do')
+  const shown = acts.main.filter((act) => act.label !== 'archive' && act.label !== 'archive + rule')
   const facts = [message.flagged && 'flagged', triage && `${categoryLabel[triage.category]} · ${percent(triage.confidence)}`].filter(Boolean).join(' · ')
 
   return <div className="detail">
@@ -222,10 +222,10 @@ function Row({ item, index, kept, quiet, open, lit, pane, leave, swipes, on }: {
             {code && <button className="code" type="button" onClick={() => on.copy(code)}><b>{code}</b>copy</button>}
           </div>
           {/* The same two buttons on every row, in the same place. On a wide screen the bar has them and the row has none. */}
-          {!pane && <>
+          {!pane && <div className="quicks">
               <button className={`quick${suggested === 'archive' ? ' is-suggested' : ''}`} type="button" onClick={() => on.archive(item)}>archive</button>
-              <button className={`quick${suggested === 'task' ? ' is-suggested' : ''}`} type="button" onClick={() => on.task(item)}>to do</button>
-            </>}
+              <button className="quick" type="button" onClick={() => on.block(item)}>archive + rule</button>
+            </div>}
         </div>
         {!pane && <Fold open={open}><Detail item={item} pane={false} on={on} /></Fold>}
       </article>

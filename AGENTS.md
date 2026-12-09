@@ -23,7 +23,7 @@ There is no junk folder. Every run moves what Outlook junked into the inbox befo
 
 Mail that came out of junk is marked (`fromJunk`, written onto the message beside the verdict so every device reads it), because who it says it is from cannot be trusted. It is never put away without a tap (`autoArchivable`) and never earns its sender a rule (`autoRuleSenders`); rules already there still run on it. Anything new that acts on mail without a tap, or trusts a sender, checks `fromJunk` first.
 
-An open message in the inbox or search has `archive + rule` (`block`): it archives every conversation from that sender on the list and adds a rule that archives what they send next. One undo brings the mail back and removes the rule. No second rule is made when one already clears the sender. On a phone, mail that needs me keeps it in the menu, where five buttons would not fit.
+An open message in the inbox or search has `archive + rule` (`block`): it archives every conversation from that sender on the list and adds a rule that archives what they send next. One undo brings the mail back and removes the rule. No second rule is made when one already clears the sender.
 
 ## folders
 
@@ -45,7 +45,7 @@ No list has a `load more` button. Inbox, search, folders and receipts ask for th
 
 A button never changes what it is, and the actions always come in one order: `reply`, `to do`, `snooze`, `archive`, `archive + rule`, then `reply all`, `forward`, `delete` and `archive everything else` (`mailActs` in `src/views/InboxView.tsx`). Mail with more than one other person on it leads with `reply all` and the plain `reply` joins the rest. Each has an icon. There is no `keep in inbox`, `flag`, `unsubscribe` or `always do this for the sender` on inbox mail.
 
-On a phone every inbox row has `archive` and `to do`, in that order, in the same spot; the verdict only marks one of them, and the open message under a row adds the rest without repeating those two. From 60rem up the rows and the reading pane have no buttons: one bar across the top of the inbox has them, and the wider the bar, the more of the rest come out of the menu, in order (`extrasThatFit`). The bar acts on whatever is filled with the accent colour: the open message, or the rows highlighted with shift and click. There are no tick boxes. `archive all` lives at the end of that bar; with rows highlighted it reads `archive all but these` and leaves them. Do not put a button on a row whose label depends on the message, and do not repeat the bar's buttons over the message. The one exception is a sign-in code (see `codes`).
+On a phone every inbox row has `archive` and `archive + rule`, one over the other in that order, in the same spot (`to do` is a swipe, see `swipes`); the verdict only marks `archive`, and the open message under a row adds the rest without repeating those two. From 60rem up the rows and the reading pane have no buttons: one bar across the top of the inbox has them, and the wider the bar, the more of the rest come out of the menu, in order (`extrasThatFit`). The bar acts on whatever is filled with the accent colour: the open message, or the rows highlighted with shift and click. There are no tick boxes. `archive all` lives at the end of that bar; with rows highlighted it reads `archive all but these` and leaves them. Do not put a button on a row whose label depends on the message, and do not repeat the bar's buttons over the message. The one exception is a sign-in code (see `codes`).
 
 ## codes
 
