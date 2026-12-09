@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 export function Card({ title, aside, children, className = '' }: { title?: ReactNode; aside?: ReactNode; children?: ReactNode; className?: string }) {
   return <section className={`card ${className}`.trim()}>
@@ -11,22 +11,40 @@ export type MenuItem = { label: string; onSelect: () => void; disabled?: boolean
 
 export function Menu({ label = 'more', items, align = 'end', children }: { label?: string; items: MenuItem[]; align?: 'start' | 'end'; children?: ReactNode }) {
   const details = useRef<HTMLDetailsElement>(null)
-  useEffect(() => {
+  const list = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  // The list is placed against the screen, not its row, so nothing that clips the row (an open message, a rounded list) can cut it off.
+  // It opens upward when there is no room below. A scroll would leave it behind, so a scroll closes it.
+  useLayoutEffect(() => {
     const element = details.current
-    if (!element) return
-    const close = (event: Event) => {
-      if (!element.open || element.contains(event.target as Node)) return
-      element.open = false
+    const box = list.current
+    if (!open || !element || !box) return
+    const at = element.getBoundingClientRect()
+    const page = document.documentElement
+    const up = at.bottom + box.offsetHeight + 8 > page.clientHeight && at.top > box.offsetHeight + 8
+    box.classList.toggle('is-up', up)
+    box.style.top = up ? '' : `${at.bottom + 4}px`
+    box.style.bottom = up ? `${page.clientHeight - at.top + 4}px` : ''
+    box.style.left = align === 'start' ? `${at.left}px` : ''
+    box.style.right = align === 'end' ? `${page.clientWidth - at.right}px` : ''
+    const close = () => setOpen(false)
+    const outside = (event: Event) => { if (!element.contains(event.target as Node)) close() }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
     }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') element.open = false }
-    document.addEventListener('pointerdown', close)
-    element.addEventListener('keydown', escape)
-    return () => { document.removeEventListener('pointerdown', close); element.removeEventListener('keydown', escape) }
-  }, [])
-  return <details className={`menu menu-${align}`} ref={details}>
-    <summary aria-label={label} title={label}>{children ?? <Icon name="more" />}</summary>
-    <div className="menu-list" role="menu">
-      {items.map((item) => <button key={item.label} role="menuitem" type="button" disabled={item.disabled} onClick={() => { details.current!.open = false; item.onSelect() }}>{item.label}</button>)}
+  }, [open, align])
+  return <details className={`menu menu-${align}`} ref={details} open={open}>
+    <summary aria-label={label} title={label} onClick={(event) => { event.preventDefault(); setOpen((was) => !was) }}>{children ?? <Icon name="more" />}</summary>
+    <div className="menu-list" role="menu" ref={list}>
+      {items.map((item) => <button key={item.label} role="menuitem" type="button" disabled={item.disabled} onClick={() => { setOpen(false); item.onSelect() }}>{item.label}</button>)}
     </div>
   </details>
 }

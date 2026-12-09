@@ -40,6 +40,7 @@ a { color: var(--accent); }
 @keyframes rise { from { opacity: 0; translate: 0 0.5rem; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; scale: 0.96; translate: 0 -0.25rem; } }
+@keyframes pop-up { from { opacity: 0; scale: 0.96; translate: 0 0.25rem; } }
 
 /* shell */
 .shell { min-height: 100dvh; }
@@ -63,10 +64,9 @@ a { color: var(--accent); }
 .menu summary { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; border-radius: 50%; color: var(--muted); list-style: none; cursor: pointer; transition: background var(--quick); }
 .menu summary::-webkit-details-marker { display: none; }
 .menu summary:hover { background: var(--surface-2); color: var(--text); }
-.menu-list { position: absolute; z-index: 20; top: calc(100% + 0.25rem); min-width: 12rem; padding: 0.3rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); transform-origin: top right; }
+.menu-list { position: fixed; z-index: 20; min-width: 12rem; padding: 0.3rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
 .menu[open] .menu-list { animation: pop var(--quick) var(--ease); }
-.menu-end .menu-list { right: 0; }
-.menu-start .menu-list { left: 0; transform-origin: top left; }
+.menu[open] .menu-list.is-up { animation-name: pop-up; }
 .menu-list button { display: block; width: 100%; min-height: 2.6rem; padding: 0 0.75rem; border-radius: 7px; text-align: left; white-space: nowrap; }
 .menu-list button:hover:not(:disabled) { background: var(--surface-2); }
 
