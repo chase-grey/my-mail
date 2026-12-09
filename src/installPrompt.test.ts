@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chromeUrl, dismissDays, installOffer, isHandheld, isIOS, isOtherAndroid } from './installPrompt'
+import { chromeUrl, dismissDays, installOffer, isHandheld, isIOS, isOtherAndroid, saysInstalled } from './installPrompt'
 import { hasInstallStep } from './views/InstallOffer'
 
 const now = new Date('2026-11-15T12:00:00Z')
@@ -18,6 +18,13 @@ describe('install offer', () => {
     expect(isOtherAndroid('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36')).toBe(false)
     expect(isOtherAndroid('Mozilla/5.0 (Windows NT 10.0; rv:132.0) Gecko/20100101 Firefox/132.0')).toBe(false)
     expect(chromeUrl('https://example.github.io/my-mail/?a=1#inbox')).toBe('intent://example.github.io/my-mail/?a=1#Intent;scheme=https;package=com.android.chrome;end')
+  })
+
+  it('says it was installed only where the app is not already open', () => {
+    expect(saysInstalled({ installed: true, standalone: false })).toBe(true)
+    // A computer: chrome moved the page into the app's window, so there is nothing to go and find.
+    expect(saysInstalled({ installed: true, standalone: true })).toBe(false)
+    expect(saysInstalled({ installed: false, standalone: false })).toBe(false)
   })
 
   it('offers nothing to the installed app', () => {

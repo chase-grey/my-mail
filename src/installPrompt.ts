@@ -57,6 +57,14 @@ export function isStandalone(): boolean {
     || (navigator as { standalone?: boolean }).standalone === true
 }
 
+/**
+ * Whether to say the app was installed and where to find it. On a computer chrome moves the page
+ * into the app's own window as it installs, and there the app is already open: nothing to say.
+ */
+export function saysInstalled(o: { installed: boolean; standalone: boolean }): boolean {
+  return o.installed && !o.standalone
+}
+
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
@@ -81,6 +89,8 @@ if (typeof window !== 'undefined') {
     installed = true
     notify()
   })
+  // The page becoming the app's window is heard too, whichever of the two comes first.
+  if (typeof matchMedia === 'function') matchMedia('(display-mode: standalone)').addEventListener?.('change', notify)
 }
 
 function readDismissed(): string | null {
@@ -120,5 +130,5 @@ export function useInstallPrompt(): { offer: InstallOffer; canPrompt: boolean; i
     try { localStorage.setItem(dismissedKey, now) } catch { /* stays dismissed for this visit */ }
   }
 
-  return { offer, canPrompt: deferred !== null, installed, install, dismiss }
+  return { offer, canPrompt: deferred !== null, installed: saysInstalled({ installed, standalone: isStandalone() }), install, dismiss }
 }
