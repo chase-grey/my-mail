@@ -164,7 +164,8 @@ A message's actions include `archive everything else`; everything from one sende
 brings back everything it moved. Both keep going: they load older mail and archive it until none is
 left, with `stop` beside the running count.
 
-Phone gestures: swipe right archives, swipe left snoozes. Both show a five-second undo. PC keys on a
+Phone gestures: swipe right archives, swipe left makes a to do. Settings changes what each direction
+does (archive, to do, snooze, delete, nothing). Archive and delete show a five-second undo. PC keys on a
 focused card: `e` archive, `r` reply, `t` to do, `s` snooze, `k` keep, `#` delete, `j`/`k` move,
 `enter` open, `/` search, `u` undo.
 

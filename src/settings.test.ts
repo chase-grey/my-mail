@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { aiSorts, aiStartsItself, defaultSettings, manageableInbox, parseSettings } from './settings'
 
+describe('swipes', () => {
+  it('archives to the right and makes a to do from the right edge until told otherwise', () => {
+    expect(parseSettings({})).toMatchObject({ swipeRight: 'archive', swipeLeft: 'task' })
+    expect(parseSettings({ swipeRight: 'snooze', swipeLeft: 'none' })).toMatchObject({ swipeRight: 'snooze', swipeLeft: 'none' })
+    expect(parseSettings({ swipeRight: 'explode', swipeLeft: 4 })).toMatchObject({ swipeRight: 'archive', swipeLeft: 'task' })
+  })
+})
+
 describe('sorting with ai', () => {
   const keyed = { ...defaultSettings, jevApiKey: 'j' }
 

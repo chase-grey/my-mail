@@ -6,6 +6,7 @@ import { snoozeOptions, type SnoozeOption } from '../domain/snooze'
 import { inboxThreads, sweepStep, type InboxThread } from '../domain/threads'
 import { categoryLabel, holdsCode, isOld, type Triaged } from '../domain/triage'
 import type { Message, Snooze } from '../domain/types'
+import { defaultSettings, swipeLabel, type SwipeAction } from '../settings'
 import { Card, Field, Fold, Icon, Menu, Sheet, Toast, useMediaQuery, usePresence, type IconName, type MenuItem, type ToastState } from '../ui'
 import type { ConnectionStatus } from './SettingsView'
 import { NearEnd } from './NearEnd'
@@ -48,6 +49,9 @@ type Handlers = {
 }
 
 const swipeAt = 88
+/** What each sideways swipe does. Set in settings; a direction set to `none` does not move the row. */
+export type Swipes = { right: SwipeAction; left: SwipeAction }
+const defaultSwipes: Swipes = { right: defaultSettings.swipeRight, left: defaultSettings.swipeLeft }
 const keyOf = (item: InboxThread) => item.key
 
 async function each(list: Message[], work: (message: Message) => Promise<void>): Promise<void> {
@@ -142,7 +146,7 @@ function Detail({ item, pane, on }: { item: InboxThread; pane: boolean; on: Hand
   </div>
 }
 
-function Row({ item, index, kept, quiet, open, lit, pane, leave, on }: { item: InboxThread; index: number; kept: boolean; quiet: boolean; open: boolean; /** Filled with the accent: the open message, or every highlighted row when several are. */ lit: boolean; pane: boolean; leave?: Leave; on: Handlers }) {
+function Row({ item, index, kept, quiet, open, lit, pane, leave, swipes, on }: { item: InboxThread; index: number; kept: boolean; quiet: boolean; open: boolean; /** Filled with the accent: the open message, or every highlighted row when several are. */ lit: boolean; pane: boolean; leave?: Leave; swipes: Swipes; on: Handlers }) {
   const { message, triage } = item
   const drag = useRef<{ x: number; y: number; active: boolean }>(undefined)
   const dragged = useRef(false)
@@ -156,7 +160,10 @@ function Row({ item, index, kept, quiet, open, lit, pane, leave, on }: { item: I
   // The colour of the summary already says a reply is owed; only the quieter verdicts are named.
   const kind = triage && !loud && (quiet || triage.confidence < 0.6) ? categoryLabel[triage.category] : undefined
 
-  // A sideways drag with a finger: right archives, left snoozes. Up-and-down stays the page's scroll.
+  // A sideways drag with a finger does what settings says for that direction. Up-and-down stays the page's scroll.
+  const swiped: Record<SwipeAction, (() => void) | undefined> = { archive: () => on.archive(item), task: () => on.task(item), snooze: () => on.snooze(item), delete: () => on.remove(item), none: undefined }
+  /** How far the row has been pulled, with a direction that does nothing held at rest. */
+  const pull = (dx: number) => swipes[dx > 0 ? 'right' : 'left'] === 'none' ? 0 : dx
   function onPointerDown(event: ReactPointerEvent<HTMLElement>): void {
     if (event.pointerType !== 'touch') return
     drag.current = { x: event.clientX, y: event.clientY, active: false }
@@ -165,10 +172,11 @@ function Row({ item, index, kept, quiet, open, lit, pane, leave, on }: { item: I
   function onPointerMove(event: ReactPointerEvent<HTMLElement>): void {
     const state = drag.current
     if (!state) return
-    const dx = event.clientX - state.x
+    const moved = event.clientX - state.x
+    const dx = pull(moved)
     const element = event.currentTarget
     if (!state.active) {
-      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(event.clientY - state.y)) return
+      if (!dx || Math.abs(moved) < 12 || Math.abs(moved) < Math.abs(event.clientY - state.y)) return
       state.active = true
       dragged.current = true
       element.setPointerCapture(event.pointerId)
@@ -176,7 +184,8 @@ function Row({ item, index, kept, quiet, open, lit, pane, leave, on }: { item: I
     }
     element.style.translate = `${dx}px 0`
     const frame = element.parentElement!
-    frame.dataset.swipe = dx > 0 ? 'right' : 'left'
+    if (dx) frame.dataset.swipe = dx > 0 ? 'right' : 'left'
+    else delete frame.dataset.swipe
     frame.classList.toggle('is-armed', Math.abs(dx) >= swipeAt)
   }
   function onPointerEnd(event: ReactPointerEvent<HTMLElement>): void {
@@ -190,14 +199,13 @@ function Row({ item, index, kept, quiet, open, lit, pane, leave, on }: { item: I
     delete frame.dataset.swipe
     frame.classList.remove('is-armed')
     if (event.type === 'pointercancel') return
-    const dx = event.clientX - state.x
-    if (dx >= swipeAt) on.archive(item)
-    else if (dx <= -swipeAt) on.snooze(item)
+    const dx = pull(event.clientX - state.x)
+    if (Math.abs(dx) >= swipeAt) swiped[swipes[dx > 0 ? 'right' : 'left']]?.()
   }
 
   return <li id={`mail-${item.key}`} className={`item${leave ? ' is-leaving' : ''}${(pane ? lit : open) ? ' is-open' : ''}${kept ? ' is-kept' : ''}`} data-leave={leave?.to} style={{ '--i': Math.min(index, 12), '--d': leave?.delay ?? 0 } as CSSProperties}>
     <div className="item-clip">
-      <div className="item-under" aria-hidden="true"><span>archive</span><span>snooze</span></div>
+      <div className="item-under" aria-hidden="true"><span>{swipeLabel[swipes.right]}</span><span>{swipeLabel[swipes.left]}</span></div>
       <article className="mail" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
         onClickCapture={(event) => { if (dragged.current) { dragged.current = false; event.stopPropagation(); event.preventDefault() } }}>
         <div className="mail-row">
@@ -225,7 +233,7 @@ function Row({ item, index, kept, quiet, open, lit, pane, leave, on }: { item: I
   </li>
 }
 
-export function InboxView({ items, kept, read, busy, error, connection, archiveAfterReply, snoozes, actions, more, onMore, onConnect }: {
+export function InboxView({ items, kept, read, busy, error, connection, archiveAfterReply, swipes = defaultSwipes, snoozes, actions, more, onMore, onConnect }: {
   items: Triaged[]
   kept: Record<string, string>
   /** The inbox has been read on this device, so an empty list is an empty inbox and not one still on its way. */
@@ -235,6 +243,7 @@ export function InboxView({ items, kept, read, busy, error, connection, archiveA
   connection: ConnectionStatus
   /** A sent reply archives its message, so the rest of the conversation goes with it. */
   archiveAfterReply?: boolean
+  swipes?: Swipes
   snoozes: Snooze[]
   actions: MessageActions
   more?: boolean
@@ -491,7 +500,7 @@ export function InboxView({ items, kept, read, busy, error, connection, archiveA
   }
 
   const rows = (entries: { key: string; item: InboxThread; leaving: boolean }[], quiet: boolean, isKept = false) => <ul className="items">
-    {entries.map((entry, index) => <Row key={entry.key} item={entry.item} index={index} kept={isKept} quiet={quiet} open={selectedId === entry.key} lit={several ? !isKept && pickedKeys.includes(entry.key) : selectedId === entry.key} pane={pane} leave={leaving[entry.key] ?? (entry.leaving ? { to: 'fade' } : undefined)} on={on} />)}
+    {entries.map((entry, index) => <Row key={entry.key} item={entry.item} index={index} kept={isKept} quiet={quiet} open={selectedId === entry.key} lit={several ? !isKept && pickedKeys.includes(entry.key) : selectedId === entry.key} pane={pane} leave={leaving[entry.key] ?? (entry.leaving ? { to: 'fade' } : undefined)} swipes={swipes} on={on} />)}
   </ul>
 
   return <div className="inbox">

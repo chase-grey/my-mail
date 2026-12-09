@@ -2,6 +2,11 @@ export const defaultModel = 'claude-haiku-5-5'
 export const defaultStrongModel = 'claude-sonnet-5-5'
 export const modelOptions = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'] as const
 
+/** What a sideways swipe on an inbox row does. `none` leaves the row where it is. */
+export const swipeActions = ['archive', 'task', 'snooze', 'delete', 'none'] as const
+export type SwipeAction = typeof swipeActions[number]
+export const swipeLabel: Record<SwipeAction, string> = { archive: 'archive', task: 'to do', snooze: 'snooze', delete: 'delete', none: 'nothing' }
+
 export type Settings = {
   anthropicApiKey: string
   /** Summaries and drafts, when one is asked for. */
@@ -23,6 +28,10 @@ export type Settings = {
   /** Write each verdict to the message as an Outlook category so other devices and Outlook rules can use it. */
   writeCategories: boolean
   brainUrl: string
+  /** The finger moves right, pulling the row away from the left edge. */
+  swipeRight: SwipeAction
+  /** The finger comes in from the right and moves left. */
+  swipeLeft: SwipeAction
 }
 
 export const defaultSettings: Settings = {
@@ -36,6 +45,8 @@ export const defaultSettings: Settings = {
   fileReceipts: true,
   writeCategories: true,
   brainUrl: 'https://chase-grey.github.io/my-brain/',
+  swipeRight: 'archive',
+  swipeLeft: 'task',
 }
 
 const storageKey = 'my-mail.settings.v1'
@@ -55,6 +66,7 @@ export function aiStartsItself(settings: Settings, inboxCount: number | undefine
 
 const text = (value: unknown, fallback: string) => typeof value === 'string' ? value : fallback
 const flag = (value: unknown, fallback: boolean) => typeof value === 'boolean' ? value : fallback
+const swipe = (value: unknown, fallback: SwipeAction) => swipeActions.includes(value as SwipeAction) ? value as SwipeAction : fallback
 
 export function parseSettings(stored: unknown): Settings {
   const value = (stored && typeof stored === 'object' ? stored : {}) as Partial<Record<keyof Settings, unknown>>
@@ -70,6 +82,8 @@ export function parseSettings(stored: unknown): Settings {
     fileReceipts: flag(value.fileReceipts, defaultSettings.fileReceipts),
     writeCategories: flag(value.writeCategories, defaultSettings.writeCategories),
     brainUrl: text(value.brainUrl, defaultSettings.brainUrl),
+    swipeRight: swipe(value.swipeRight, defaultSettings.swipeRight),
+    swipeLeft: swipe(value.swipeLeft, defaultSettings.swipeLeft),
   }
 }
 

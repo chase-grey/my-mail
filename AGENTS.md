@@ -111,6 +111,10 @@ Claude never runs on its own. It answers a tap and nothing else: `summarize` on 
 
 When a task is finished, commit the files you edited by name and push to main without asking. The push deploys the site.
 
+## swipes
+
+What a sideways swipe on an inbox row does is a setting, one for each direction (`swipeRight`, `swipeLeft` in `src/settings.ts`): archive, to do, snooze, delete or nothing. Out of the box right archives and left, in from the right edge, makes a to do. A swipe runs the same handler as the button for that action; do not hard-code what a direction does.
+
 ## desktop
 
 - Any screen that lists messages (inbox, search, folders, receipts) uses the list with a reading pane beside it from 60rem up. From 60rem up each conversation in the list is its own card, and the open message is a card beside them, sized to the message rather than stretched across the screen. The card whose message is open is filled solid with the accent colour and lifted; a tint is not enough. Do not go back to rows joined in one box or a reading pane flush to the edges.

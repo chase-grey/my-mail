@@ -1,5 +1,5 @@
 import { APP_BUILD_TIME, APP_COMMIT, checkForUpdate, useAppUpdate } from '../appUpdate'
-import { modelOptions, type Settings } from '../settings'
+import { modelOptions, swipeActions, swipeLabel, type Settings } from '../settings'
 import { Card, Field, Switch } from '../ui'
 import { AccentPicker } from './AccentPicker'
 
@@ -49,6 +49,13 @@ export function SettingsView({ settings, connection, accountName, busy, error, o
         <Switch label="archive newsletters, promos, and receipts it is sure about and make rules for them" checked={settings.autoArchive} onChange={toggle('autoArchive')} />
         <Switch label="move receipts to their own folder" checked={settings.fileReceipts} onChange={toggle('fileReceipts')} />
         <Switch label="archive after sending a reply" checked={settings.archiveAfterReply} onChange={toggle('archiveAfterReply')} />
+      </div>
+    </Card>
+
+    <Card title="swipe">
+      <div className="grid-2">
+        <Field label="swipe right"><select value={settings.swipeRight} onChange={set('swipeRight')}>{swipeActions.map((action) => <option key={action} value={action}>{swipeLabel[action]}</option>)}</select></Field>
+        <Field label="swipe left"><select value={settings.swipeLeft} onChange={set('swipeLeft')}>{swipeActions.map((action) => <option key={action} value={action}>{swipeLabel[action]}</option>)}</select></Field>
       </div>
     </Card>
 
