@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Message } from '../domain/types'
-import { Empty, Fold, useMediaQuery } from '../ui'
+import { Empty, Fold, Reader, useMediaQuery } from '../ui'
 import { NearEnd } from './NearEnd'
 import { Conversation } from './Thread'
 import { FileNames } from './MailBody'
@@ -127,8 +127,6 @@ export function ReceiptsView({ actions }: { actions: ReceiptActions }) {
       </div>
     </div>
 
-    {pane && <section className="reader" aria-label="message">
-      {selected && <div className="reader-inner" key={selected.id}><Detail message={selected} pane onInbox={toInbox} onForward={actions.forward} /></div>}
-    </section>}
+    {pane && <Reader id={selected?.id}>{selected && <Detail message={selected} pane onInbox={toInbox} onForward={actions.forward} />}</Reader>}
   </div>
 }

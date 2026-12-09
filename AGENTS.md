@@ -57,6 +57,10 @@ The row shows the code where the preview line would be, and pressing it copies i
 
 The inbox shows one row per conversation: its newest message, with a count when more of it is in the inbox. The row sits with the mail that needs me when any message in it does, not only the newest. What clears the row (archive, delete, snooze, keep, to do, a sent reply that archives) clears every inbox message in the conversation, and undo brings them all back. A message opened anywhere (inbox, search, folders, receipts) shows its whole conversation from every folder, sent mail included, newest first. Do not go back to one row per message, and do not add a place that opens a message without its conversation.
 
+## where the scroll ends up
+
+Clearing or closing an open message never leaves the screen somewhere else. On a phone, when the open row goes (archive, `archive + rule`, snooze, delete, to do, move to inbox) or is closed while its top is scrolled off the screen, the scroll follows it up and ends on the list where the row was, under the top bar (`Fold` and `closeDrift` in `src/ui.tsx`). From 60rem up the reading pane starts every message at its top (`Reader`). Every screen that opens mail gets both by using `Fold` for the message under a row and `Reader` for the pane; do not write a reading pane or an opening row by hand.
+
 ## reading a message
 
 An open message is shown as it was written: its own markup, links and pictures, in a frame that cannot run scripts (`MailBody`). The text kept on a message in the list is cut down for the model and is only what shows when the real message cannot be fetched. Do not put that text in front of the reader as the message.

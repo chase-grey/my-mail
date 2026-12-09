@@ -124,6 +124,8 @@ a { color: var(--accent); }
 .group-count { font-weight: 400; font-variant-numeric: tabular-nums; }
 .items { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
 .item { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--move) var(--ease), opacity var(--move) var(--ease); transition-delay: calc(var(--d, 0) * 28ms); animation: rise var(--move) var(--ease) backwards; animation-delay: calc(var(--i, 0) * 22ms); }
+/* The top bar sticks on a phone; a row brought back into view stops under it. */
+.item { scroll-margin-top: 3.25rem; }
 .item.is-leaving { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
 .item-clip { position: relative; min-height: 0; overflow: hidden; }
 .item + .item .mail { border-top: 1px solid var(--border); }
@@ -258,6 +260,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.7
   .main:has(> :is(.is-inbox, .is-search, .is-receipts, .is-folders)) .topbar { grid-area: 1 / 1; padding-inline: 1.5rem 0.75rem; }
   .list { grid-area: 2 / 1; min-height: 0; overflow-y: auto; padding: 0.25rem 1rem 5rem 1.5rem; scrollbar-width: thin; }
   .list > * { flex: none; }
+  .item { scroll-margin-top: 0; }
   .lone { grid-column: 1 / -1; justify-self: start; margin-top: 0.5rem; margin-left: 1.5rem; }
   .item.is-open .mail-subject, .item.is-open .mail-summary { white-space: nowrap; }
   /* Each conversation is its own card, and the open message is a card beside them. */

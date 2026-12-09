@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { folderNames, type FolderName } from '../data/mailProvider'
 import type { Message } from '../domain/types'
-import { Empty, Fold, Menu, Segmented, Toast, useMediaQuery, type MenuItem, type ToastState } from '../ui'
+import { Empty, Fold, Menu, Reader, Segmented, Toast, useMediaQuery, type MenuItem, type ToastState } from '../ui'
 import type { ComposeRequest } from './Compose'
 import { NearEnd } from './NearEnd'
 import { Conversation } from './Thread'
@@ -192,9 +192,7 @@ export function FoldersView({ actions, refresh = 0 }: { actions: FolderActions; 
       {more && <NearEnd busy={Boolean(busy)} failed={Boolean(error)} onNear={() => void read(folder, messages)} />}
     </div>
 
-    {pane && <section className="reader" aria-label="message">
-      {selected && <div className="reader-inner" key={selected.id}><Detail message={selected} folder={folder} pane on={on} /></div>}
-    </section>}
+    {pane && <Reader id={selected?.id}>{selected && <Detail message={selected} folder={folder} pane on={on} />}</Reader>}
 
     <Toast toast={toast} onDone={() => setToast(undefined)} />
   </div>

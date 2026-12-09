@@ -7,7 +7,7 @@ import { inboxThreads, sweepStep, type InboxThread } from '../domain/threads'
 import { categoryLabel, holdsCode, isOld, type Triaged } from '../domain/triage'
 import type { Message, Snooze } from '../domain/types'
 import { defaultSettings, swipeLabel, type SwipeAction } from '../settings'
-import { Card, Field, Fold, Icon, Menu, Sheet, Toast, useMediaQuery, usePresence, type IconName, type MenuItem, type ToastState } from '../ui'
+import { Card, Field, Fold, Icon, Menu, Reader, Sheet, Toast, useMediaQuery, usePresence, type IconName, type MenuItem, type ToastState } from '../ui'
 import type { ConnectionStatus } from './SettingsView'
 import { NearEnd } from './NearEnd'
 import { Conversation } from './Thread'
@@ -548,9 +548,7 @@ export function InboxView({ items, kept, read, busy, error, connection, archiveA
       <button className="bar-all" type="button" disabled={!unpicked.length} onClick={() => sweepOn(several ? picked.map(keyOf) : [])}><Icon name="archive" size={16} />{several ? 'archive all but these' : 'archive all'}</button>
     </div>}
 
-    {pane && <section className="reader" aria-label="message">
-      {selected && <div className="reader-inner" key={selected.key}><Detail item={selected} pane on={on} /></div>}
-    </section>}
+    {pane && <Reader id={selected?.key}>{selected && <Detail item={selected} pane on={on} />}</Reader>}
 
     <Toast toast={toast} onDone={() => setToast(undefined)} />
 

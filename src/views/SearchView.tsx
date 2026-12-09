@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import type { MessageActions } from '../App'
 import { answerParts, fromSender, rememberSearch, searchMode, senderWord, subjectSearch, subjectText, suggestSenders, suggestSubjects, type SearchHit, type SearchMode, type SearchPage, type Sender } from '../domain/search'
 import type { Message } from '../domain/types'
-import { Card, Field, Fold, Menu, Segmented, Toast, useMediaQuery, type ToastState } from '../ui'
+import { Card, Field, Fold, Menu, Reader, Segmented, Toast, useMediaQuery, type ToastState } from '../ui'
 import { NearEnd } from './NearEnd'
 import { Conversation } from './Thread'
 import { FileNames } from './MailBody'
@@ -318,9 +318,7 @@ export function SearchView({ search, actions, hasModel, senders = noSenders, sub
       {result?.next && <NearEnd busy={Boolean(busy)} failed={Boolean(error)} onNear={() => void loadMore()} />}
     </div>
 
-    {pane && <section className="reader" aria-label="message">
-      {selected && <div className="reader-inner" key={selected.message.id}><Detail hit={selected} pane on={on} /></div>}
-    </section>}
+    {pane && <Reader id={selected?.message.id}>{selected && <Detail hit={selected} pane on={on} />}</Reader>}
 
     <Toast toast={toast} onDone={() => setToast(undefined)} />
   </div>

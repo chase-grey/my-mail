@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { scrollerOf } from './views/NearEnd'
 
 export function Card({ title, aside, children, className = '' }: { title?: ReactNode; aside?: ReactNode; children?: ReactNode; className?: string }) {
   return <section className={`card ${className}`.trim()}>
@@ -75,15 +76,80 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>
 }
 
-/** Height that opens and closes smoothly. The content stays mounted just long enough to close. */
+/**
+ * How far to scroll, as a row that reached above the top of the screen folds away, so the screen ends on the list where the row was
+ * and not on whatever was further down. The rows under it hold still while it folds; once its top comes down to the line they rise to fill.
+ * `held` is where its bottom edge was when it began to close. Never positive: the scroll only ever moves up.
+ */
+export function closeDrift(top: number, bottom: number, held: number, line: number): number {
+  return Math.min(0, Math.max(bottom - held, top - line))
+}
+
+const rowOf = (fold: HTMLElement) => fold.closest<HTMLElement>('.item') ?? fold.parentElement
+/** The highest a row's top may sit: the top of whatever scrolls, under the bar that sticks there (the row's scroll margin). */
+const lineOf = (row: HTMLElement, scroller: Element | null) => (scroller?.getBoundingClientRect().top ?? 0) + (parseFloat(getComputedStyle(row).scrollMarginTop) || 0)
+const scrollUp = (scroller: Element | null, by: number) => (scroller ?? window).scrollBy({ top: by, behavior: 'instant' })
+
+/** Follows a closing row frame by frame until its top is back on screen. Returns what stops it. */
+function followClose(row: HTMLElement): () => void {
+  const scroller = scrollerOf(row)
+  const line = lineOf(row, scroller)
+  const start = row.getBoundingClientRect()
+  if (start.top >= line) return () => undefined
+  // Long enough for a row that leaves last in a group of rows.
+  const until = performance.now() + exitMs + 500
+  let frame = requestAnimationFrame(function step(now) {
+    if (!row.isConnected) return
+    const box = row.getBoundingClientRect()
+    const drift = closeDrift(box.top, box.bottom, start.bottom, line)
+    if (drift < -0.5) scrollUp(scroller, drift)
+    if (box.top - drift < line - 0.5 && now < until) frame = requestAnimationFrame(step)
+  })
+  return () => cancelAnimationFrame(frame)
+}
+
+/**
+ * Height that opens and closes smoothly. The content stays mounted just long enough to close.
+ * Closing an open message never leaves the screen scrolled past where its row was: the scroll follows the row's top back into view,
+ * whether the row folds away or is taken off the list in one go.
+ */
 export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   const [mounted, setMounted] = useState(open)
+  const fold = useRef<HTMLDivElement>(null)
+  const was = useRef(open)
   useEffect(() => {
     if (open) { setMounted(true); return }
     const timer = setTimeout(() => setMounted(false), exitMs)
     return () => clearTimeout(timer)
   }, [open])
-  return <div className={`fold${open ? ' is-open' : ''}`}><div className="fold-clip">{(open || mounted) && children}</div></div>
+  useLayoutEffect(() => {
+    const closing = was.current && !open
+    was.current = open
+    const row = fold.current && rowOf(fold.current)
+    if (closing && row) return followClose(row)
+  }, [open])
+  // A row removed while still open has no fold to follow, so the scroll goes to where it was before it is gone.
+  useLayoutEffect(() => {
+    const element = fold.current
+    return () => {
+      const row = was.current && element && rowOf(element)
+      if (!row) return
+      const scroller = scrollerOf(row)
+      const drift = Math.min(0, row.getBoundingClientRect().top - lineOf(row, scroller))
+      if (drift < -0.5) scrollUp(scroller, drift)
+    }
+  }, [])
+  return <div className={`fold${open ? ' is-open' : ''}`} ref={fold}><div className="fold-clip">{(open || mounted) && children}</div></div>
+}
+
+/**
+ * The reading pane beside a list. `id` is the message it shows; a different one starts at its top,
+ * not wherever the last one was scrolled to.
+ */
+export function Reader({ id, children }: { id?: string; children?: ReactNode }) {
+  const pane = useRef<HTMLElement>(null)
+  useLayoutEffect(() => { if (pane.current) pane.current.scrollTop = 0 }, [id])
+  return <section className="reader" aria-label="message" ref={pane}>{id !== undefined && <div className="reader-inner" key={id}>{children}</div>}</section>
 }
 
 /** `ms` is how long it stays; a few seconds unless what it can undo is big. */
