@@ -26,13 +26,28 @@ function graphReason(responseBody: string): string | undefined {
   }
 }
 
+/** Graph allows one app four requests at a time against a mailbox. One is left for another device or tab. */
+export const graphAtOnce = 3
+export const throttleAttempts = 5
+export const throttleWaitCap = 20
+
+/** Seconds Graph asks to wait before the next try, or a short growing pause when it does not say. */
+function throttleWait(response: Response, attempt: number): number {
+  const asked = Number(response.headers.get('Retry-After'))
+  return Math.min(asked > 0 ? asked : 2 ** (attempt - 1), throttleWaitCap)
+}
+
 export class GraphClient {
+  private open = 0
+  private readonly waiting: (() => void)[] = []
+
   constructor(
     private readonly getAccessToken: AccessTokenProvider,
     private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
     private readonly baseUrl = 'https://graph.microsoft.com/v1.0',
     /** Sent with every request. Mail uses it to ask for ids that survive folder moves. */
     private readonly defaultHeaders: Record<string, string> = {},
+    private readonly pause: (seconds: number) => Promise<void> = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000)),
   ) {}
 
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -61,9 +76,26 @@ export class GraphClient {
     headers.set('Authorization', `Bearer ${token}`)
     if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
 
-    const response = await this.fetcher(url, { ...init, headers })
-    if (!response.ok) throw new GraphError(response.status, await response.text())
-    return response
+    // A 429 means the request was turned away untouched, so sending it again is safe whatever it does.
+    for (let attempt = 1; ; attempt++) {
+      const response = await this.inTurn(() => this.fetcher(url, { ...init, headers }))
+      if (response.ok) return response
+      if (response.status !== 429 || attempt >= throttleAttempts) throw new GraphError(response.status, await response.text())
+      await this.pause(throttleWait(response, attempt))
+    }
+  }
+
+  /** Runs a request once fewer than `graphAtOnce` are open; the rest wait in line. A request waiting out a 429 holds no place. */
+  private async inTurn<T>(send: () => Promise<T>): Promise<T> {
+    if (this.open >= graphAtOnce) await new Promise<void>((resolve) => this.waiting.push(resolve))
+    else this.open++
+    try {
+      return await send()
+    } finally {
+      const next = this.waiting.shift()
+      if (next) next()
+      else this.open--
+    }
   }
 
   async collection<T>(path: string, init: RequestInit = {}): Promise<T[]> {
