@@ -24,3 +24,9 @@ it('ends the page on the ground, padded past the navigation bar', () => {
   expect(main).toContain('env(safe-area-inset-bottom)')
   expect(main).not.toMatch(/background/)
 })
+
+// The app has its own dark ground. An extension that darkens pages (Dark Reader) flattens every card and
+// the accent into one colour, so the page tells it to stay out.
+it('keeps dark mode extensions from repainting the app', () => {
+  expect(read('index.html')).toContain('<meta name="darkreader-lock"')
+})
