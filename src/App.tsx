@@ -19,9 +19,9 @@ import { holdUpdates } from './appUpdate'
 import { groupBySender, keepSenderKinds, sendersToAsk, oldMail, type ScanMessage, type SenderGroup, type SenderKinds } from './domain/cleanup'
 import { historyTriage, noiseSenders, senderHistoryLine } from './domain/history'
 import { compileRule, planRuleSync } from './domain/outlookRules'
-import { applyRules, autoRuleSenders, clearsSender, knownSenders, newRule, recordHits, rememberDecision, retiredSenders, suggestRules, type RuleSuggestion } from './domain/rules'
+import { applyRules, autoRuleSenders, clearsItself, clearsSender, knownSenders, newRule, promoSenders, recentAutoRules, recordHits, rememberDecision, retiredSenders, suggestRules, type RuleSuggestion } from './domain/rules'
 import { dueSnoozes, snoozeRecord, snoozeUntil, withoutSnoozes, type SnoozeOption } from './domain/snooze'
-import { ageTriage, autoArchivable, codeTriage, oldAfterDays, outlookTriage, pruneTriage, rankTriaged, sharedOf, summarize, unsureBelow, withJunkMarks, worthSharing, writeShared, type RunSummary, type Triaged } from './domain/triage'
+import { ageTriage, autoArchivable, codeTriage, holdsCode, oldAfterDays, outlookTriage, pruneTriage, rankTriaged, sharedOf, summarize, unsureBelow, withJunkMarks, worthSharing, writeShared, type RunSummary, type Triaged } from './domain/triage'
 import { emptyAutomation, type Action, type Automation, type Message, type OutlookRule, type Rule, type RuleAction, type Triage } from './domain/types'
 import { inboxThreads } from './domain/threads'
 import { parseUnsubscribe, unsubscribeMail, unsubscribeMethod } from './domain/unsubscribe'
@@ -317,7 +317,8 @@ export default function App() {
       // Receipts the sorter is sure about go to their folder whether or not auto-archive is on.
       const verdicts = cache
       const toReceipts = (message: Message) => settings.fileReceipts && verdicts[message.id]?.category === 'receipt'
-      const quiet = inbox.filter((message) => verdicts[message.id] && autoArchivable(message, verdicts[message.id]) && (settings.autoArchive || toReceipts(message)))
+      // So does promo: it is archived and its sender given a rule without my asking.
+      const quiet = inbox.filter((message) => verdicts[message.id] && autoArchivable(message, verdicts[message.id]) && (settings.autoArchive || toReceipts(message) || clearsItself(message, verdicts[message.id], automationRef.current)))
       if (quiet.length) {
         const receipts = quiet.filter(toReceipts)
         const receiptSenders = new Set(receipts.map((message) => message.from.address.trim().toLowerCase()))
@@ -337,7 +338,7 @@ export default function App() {
 
         // A sender the sorter just cleared gets a rule, so Outlook archives the next one on arrival without a model.
         const state = automationRef.current
-        const senders = autoRuleSenders(sure, state, [...messagesRef.current.filter((message) => !gone.has(message.id)), ...inbox])
+        const senders = autoRuleSenders(sure, state, [...messagesRef.current.filter((message) => !gone.has(message.id)), ...inbox], now)
         if (senders.length) {
           const made = senders.map((from) => newRule({ from, action: receiptSenders.has(from) ? 'receipts' : 'archive', auto: true }, crypto.randomUUID(), now))
           await persistAutomation(await pushRules(current, { ...state, rules: [...state.rules, ...made] }), current)
@@ -889,19 +890,35 @@ export default function App() {
         const candidates = jevKey && aiSorts(settingsRef.current) ? sendersToAsk(groups, known) : []
         const labelled = (list: SenderGroup[], kinds: SenderKinds) => list.map((group) => kinds[group.address] ? { ...group, kind: kinds[group.address].kind, kindConfidence: kinds[group.address].confidence } : group)
         // The lists stay hidden until the senders are sorted, so none of them changes section after it is on screen.
-        setCleanup({ scanned: scanned.length, total: scanned.length, groups: labelled(groups, known), old: oldCount(), done: !candidates.length })
+        // Mail nothing puts away for me: what came out of junk, and a sign-in code I may be waiting on.
+        const at = new Date().toISOString()
+        const keep = new Set([...junkRef.current, ...scanned.filter((message) => holdsCode(asMessage(message), at)).map((message) => message.id)])
+        const promo = (list: SenderGroup[]) => promoSenders(list, automationRef.current, keep)
+        setCleanup({ scanned: scanned.length, total: scanned.length, groups: labelled(groups, known), old: oldCount(), done: !candidates.length && !promo(labelled(groups, known)).length })
         writeJson(senderKindsKey, known)
-        if (!candidates.length) return
-        // One cheap question per sender, on the newest message only, to tell newsletters from people.
-        const client = new JevClient(jevKey)
-        setCleanup((current) => ({ ...current, working: `sorting ${candidates.length} senders` }))
-        const asked = await Promise.all(candidates.map(async (group) => {
-          try { return [group.address, await kindOf(client, group.sample)] as const } catch { return [group.address, undefined] as const }
-        }))
         const kinds: SenderKinds = { ...known }
-        for (const [address, kind] of asked) if (kind) kinds[address] = { kind: kind.category, confidence: kind.confidence }
-        writeJson(senderKindsKey, kinds)
-        setCleanup((current) => ({ ...current, done: true, working: undefined, groups: labelled(current.groups, kinds) }))
+        if (candidates.length) {
+          // One cheap question per sender, on the newest message only, to tell newsletters from people.
+          const client = new JevClient(jevKey)
+          setCleanup((current) => ({ ...current, working: `sorting ${candidates.length} senders` }))
+          const asked = await Promise.all(candidates.map(async (group) => {
+            try { return [group.address, await kindOf(client, group.sample)] as const } catch { return [group.address, undefined] as const }
+          }))
+          for (const [address, kind] of asked) if (kind) kinds[address] = { kind: kind.category, confidence: kind.confidence }
+          writeJson(senderKindsKey, kinds)
+          setCleanup((current) => ({ ...current, working: undefined, groups: labelled(current.groups, kinds) }))
+        }
+        // A sender Jev is sure sends promo is archived and given a rule here, without a tap. Each one can be undone from `rules made`.
+        const mine = promo(labelled(groups, kinds))
+        if (mine.length) {
+          const release = holdUpdates()
+          try {
+            for (const group of mine) await block(group, 'archive', true).catch((failure: unknown) => setError(errorText(failure)))
+          } finally {
+            release()
+          }
+        }
+        setCleanup((current) => ({ ...current, done: true, working: undefined }))
       } catch (failure) {
         setError(errorText(failure))
         setCleanup((current) => ({ ...current, done: true, working: undefined }))
@@ -913,17 +930,8 @@ export default function App() {
     },
     archiveSender: (group) => clearSender(group, 'archive'),
     deleteSender: (group) => clearSender(group, 'delete'),
-    blockSender: async (group, action) => {
-      const rule = newRule({ from: group.address, action }, crypto.randomUUID(), new Date().toISOString())
-      await updateRules([...automationRef.current.rules, rule])
-      try {
-        await clearSender(group, action, rule.id)
-      } catch (failure) {
-        // The mail did not move, so the row keeps its buttons; the rule should not outlive it.
-        await updateRules(automationRef.current.rules.filter((item) => item.id !== rule.id))
-        throw failure
-      }
-    },
+    blockSender: (group, action) => block(group, action),
+    removeRule: (rule) => updateRules(automationRef.current.rules.filter((item) => item.id !== rule.id)),
     undoSender: async (group) => {
       if (!services) return
       const taken = clearedRef.current.get(group.address)
@@ -1000,6 +1008,22 @@ export default function App() {
     },
   }
 
+  /** Clear a sender and add the rule that keeps them cleared. `auto` marks a rule clean up made on its own. */
+  async function block(group: SenderGroup, action: 'archive' | 'delete', auto = false): Promise<void> {
+    const rule = newRule({ from: group.address, action, auto }, crypto.randomUUID(), new Date().toISOString())
+    await updateRules([...automationRef.current.rules, rule])
+    try {
+      await clearSender(group, action, rule.id)
+    } catch (failure) {
+      // The mail did not move, so the row keeps its buttons; the rule should not outlive it.
+      // Taken away quietly: this is not me removing a rule, so the sender is not marked as one to leave alone.
+      let next: Automation = { ...automationRef.current, rules: automationRef.current.rules.filter((item) => item.id !== rule.id) }
+      if (services) next = await pushRules(services, next)
+      await persistAutomation(next)
+      throw failure
+    }
+  }
+
   function oldCount(): CleanupState['old'] {
     const old = oldMail(scanRef.current, oldAfterDays)
     return { count: old.ids.length, unread: old.unread, flagged: old.flagged }
@@ -1054,7 +1078,7 @@ export default function App() {
       clearedRef.current.set(group.address, { scan: scanRef.current.filter((message) => gone.has(message.id)), inbox: messagesRef.current.filter((message) => gone.has(message.id)), ruleId, action })
       scanRef.current = scanRef.current.filter((message) => !gone.has(message.id))
       setCleanup((current) => ({ ...current, working: undefined, total: (current.total ?? current.scanned) - group.count, groups: current.groups.map((item) => item.address === group.address ? { ...item, cleared: action, ruled: Boolean(ruleId) } : item), old: oldCount() }))
-      drop(messages.filter((message) => gone.has(message.id)))
+      drop(messagesRef.current.filter((message) => gone.has(message.id)))
       await persistAutomation({ ...automationRef.current, decisions: rememberDecision(automationRef.current.decisions, asMessage(group.sample), action, new Date().toISOString()) })
     } finally {
       setCleanup((current) => ({ ...current, working: undefined }))
@@ -1162,7 +1186,7 @@ export default function App() {
     {view === 'folders' && connected && <FoldersView actions={folderActions} refresh={composed} />}
     {view === 'receipts' && connected && <ReceiptsView actions={receiptActions} />}
     {view === 'rules' && <RulesView rules={automation.rules} outlookRules={outlookRules} snoozes={automation.snoozes} suggestions={suggestions} onRules={updateRules} onDismissSuggestion={(item) => setDismissed((current) => [...current, `${item.from}|${item.action}`])} />}
-    {view === 'cleanup' && <CleanupView state={{ ...cleanup, notNoise: automation.noRules }} actions={cleanupActions} onError={setError} />}
+    {view === 'cleanup' && <CleanupView state={{ ...cleanup, notNoise: automation.noRules, made: recentAutoRules(automation.rules) }} actions={cleanupActions} onError={setError} />}
     {view === 'settings' && <SettingsView settings={settings} connection={connection} accountName={accountName} busy={Boolean(busy)} error={error ?? (jevDown && settings.jevApiKey ? "jev can't be reached" : undefined)} onSettings={setSettings} onConnect={connect} onDisconnect={disconnect} />}
     {composing && services && <Compose key={`${composing.mode}:${composing.message?.id ?? ''}`} request={composing} actions={services.compose} contacts={senders}
       onDraft={settings.anthropicApiKey ? (strong, instruction, written) => actions.draft(composing.mode === 'forward' || composing.mode === 'draft' ? undefined : composing.message, strong, instruction, written) : undefined}

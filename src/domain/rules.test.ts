@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { applyRules, autoRuleSenders, clearsSender, matchesRule, newRule, recordHits, rememberDecision, retiredSenders, senderDomain, suggestRules } from './rules'
+import { applyRules, autoRuleSenders, clearsItself, clearsSender, matchesRule, newRule, promoSenders, recentAutoRules, recordHits, rememberDecision, retiredSenders, senderDomain, suggestRules } from './rules'
+import { groupBySender } from './cleanup'
 import { message } from './fixtures'
 import type { Category, Decision, Rule, Triage } from './types'
 
@@ -78,7 +79,36 @@ describe('rules the sorter makes', () => {
   it('skips senders with a rule, a deleted auto rule, mail I acted on, or mail still in the inbox', () => {
     const archived = [sure('m1', 'a@one.example.com', 'promo'), sure('m2', 'b@two.example.com', 'promo'), sure('m3', 'c@three.example.com', 'promo'), sure('m4', 'd@four.example.com', 'promo'), sure('m5', 'e@five.example.com', 'promo')]
     const state = { rules: [rule({ from: '@one.example.com', enabled: false })], decisions: [decision('c@three.example.com', 'reply'), decision('e@five.example.com', 'archive')], noRules: ['b@two.example.com'] }
-    expect(autoRuleSenders(archived, state, [message('m9', 'D@four.example.com')])).toEqual(['e@five.example.com'])
+    expect(autoRuleSenders(archived, state, [message('m9', 'D@four.example.com', 'hi', { receivedAt: '2026-12-01T00:00:00Z' })], '2026-12-09T00:00:00Z')).toEqual(['e@five.example.com'])
+  })
+
+  it('does not hold a rule back for old mail left in the inbox, which nothing sorted', () => {
+    const staying = [message('m9', 'deals@shop.example.com', 'last spring', { receivedAt: '2026-04-01T00:00:00Z' })]
+    expect(autoRuleSenders([sure('m1', 'deals@shop.example.com', 'promo')], { rules: [], decisions: [] }, staying, '2026-12-09T00:00:00Z')).toEqual(['deals@shop.example.com'])
+  })
+
+  it('clears promo on its own, setting or not, except from a sender I know or said to leave alone', () => {
+    const state = { decisions: [decision('friend@example.com', 'reply')], noRules: ['kept@shop.example.com'] }
+    const promo = (address: string) => clearsItself(message('m1', address), sure('m1', address, 'promo').triage, state)
+    expect(promo('Deals@shop.example.com')).toBe(true)
+    expect(promo('friend@example.com')).toBe(false)
+    expect(promo('kept@shop.example.com')).toBe(false)
+    expect(clearsItself(message('m1', 'news@daily.example.com'), sure('m1', 'news@daily.example.com', 'newsletter').triage, state)).toBe(false)
+  })
+
+  it('picks the senders clean up rules on without a tap: sure promo, and no one it should leave alone', () => {
+    const scan = (id: string, address: string, flagged = false) => ({ id, from: { name: address, address }, subject: 'sale', preview: '', receivedAt: '2026-12-01T00:00:00Z', isRead: false, flagged })
+    const addresses = ['sure@a.example.com', 'unsure@b.example.com', 'news@c.example.com', 'flagged@d.example.com', 'ruled@e.example.com', 'kept@f.example.com', 'friend@g.example.com', 'junk@h.example.com']
+    const groups = groupBySender(addresses.flatMap((address, at) => [scan(`m${at}a`, address, address.startsWith('flagged')), scan(`m${at}b`, address)]))
+      .map((group) => ({ ...group, kind: (group.address.startsWith('news') ? 'newsletter' : 'promo') as Category, kindConfidence: group.address.startsWith('unsure') ? 0.8 : 0.95 }))
+    const state = { rules: [rule({ from: '@e.example.com' })], decisions: [decision('friend@g.example.com', 'keep')], noRules: ['kept@f.example.com'] }
+    expect(promoSenders(groups, state, new Set(['m7b'])).map((group) => group.address)).toEqual(['sure@a.example.com'])
+    expect(promoSenders(groups.map((group) => ({ ...group, cleared: 'archive' as const })), state)).toEqual([])
+  })
+
+  it('tells me about the rules made on their own in the last week, newest first', () => {
+    const rules = [rule({ id: 'a', from: 'a@x.example.com', auto: true, createdAt: '2026-12-05T00:00:00Z' }), rule({ id: 'b', from: 'b@x.example.com', createdAt: '2026-12-08T00:00:00Z' }), rule({ id: 'c', from: 'c@x.example.com', auto: true, createdAt: '2026-12-08T00:00:00Z' }), rule({ id: 'd', from: 'd@x.example.com', auto: true, createdAt: '2026-11-20T00:00:00Z' })]
+    expect(recentAutoRules(rules, '2026-12-09T00:00:00Z').map((item) => item.id)).toEqual(['c', 'a'])
   })
 
   it('makes no rule from mail that came out of junk, where the sender is only who the mail claims', () => {

@@ -43,11 +43,14 @@ export function groupInbox(items: Triaged[], now = new Date().toISOString()): { 
   return { needsMe: ranked.filter((item) => needsMe(item, now)), probablyFine: ranked.filter((item) => !needsMe(item, now)) }
 }
 
+/** How sure a verdict has to be before mail is put away, or a sender given a rule, without a tap. */
+export const sureAt = 0.85
+
 /**
  * Only sure verdicts clear mail on their own. Replies, actions, and anything flagged stay.
  * So does mail that came out of junk: who it says it is from cannot be trusted, so nothing files it without a tap.
  */
-export function autoArchivable(message: Message, triage: Triage, minimumConfidence = 0.85): boolean {
+export function autoArchivable(message: Message, triage: Triage, minimumConfidence = sureAt): boolean {
   if (message.fromJunk) return false
   if (message.flagged || message.importance === 'high' || codeOf(message)) return false
   if (triage.needsReply || triage.suggested !== 'archive') return false

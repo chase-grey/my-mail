@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { describeCleared, describeGroup, likelyNoise, type SenderGroup } from '../domain/cleanup'
+import { ruleActionLabel } from '../domain/rules'
 import { categoryLabel } from '../domain/triage'
+import type { Rule } from '../domain/types'
 import { Card, Empty, Menu } from '../ui'
 
 export type CleanupState = {
@@ -11,6 +13,8 @@ export type CleanupState = {
   old: { count: number; unread: number; flagged: number }
   /** Senders I said are not noise. They are never suggested. */
   notNoise?: string[]
+  /** Rules made without my asking in the last week, newest first. */
+  made?: Rule[]
   /** How many the old mail sweep has archived this visit and can still bring back. */
   swept?: number
   done: boolean
@@ -26,6 +30,8 @@ export type CleanupActions = {
   /** Put a cleared sender's mail back in the inbox and drop the rule made with it. */
   undoSender: (group: SenderGroup) => Promise<void>
   unsubscribe: (group: SenderGroup) => Promise<string>
+  /** Take away a rule made without my asking. Its sender is not given another. */
+  removeRule: (rule: Rule) => Promise<void>
   /** Say a sender is not noise, so it is not suggested for a rule again; false takes that back. */
   markNotNoise: (group: SenderGroup, on: boolean) => Promise<void>
   /** Archive all mail older than thirty days, unread included. Flagged mail stays. */
@@ -63,15 +69,35 @@ function SenderRow({ group, noise, marked, onMark, onError, actions }: { group: 
   </li>
 }
 
+/** A rule made on its own some earlier time: the mail it took is long archived, so only the rule can go. */
+function MadeRow({ rule, onError, actions }: { rule: Rule; onError: (text?: string) => void; actions: CleanupActions }) {
+  const [working, setWorking] = useState(false)
+  const remove = () => {
+    setWorking(true); onError(undefined)
+    void actions.removeRule(rule).catch((error: unknown) => onError(error instanceof Error ? error.message.toLowerCase() : 'that failed')).finally(() => setWorking(false))
+  }
+  return <li className={`row sender${working ? ' is-working' : ''}`}>
+    <div className="row-main"><span className="row-title">{rule.from}</span><small>{ruleActionLabel[rule.action]}</small></div>
+    <div className="row-buttons"><button type="button" disabled={working} onClick={remove}>remove rule</button></div>
+  </li>
+}
+
 export function CleanupView({ state, actions, onError }: { state: CleanupState; actions: CleanupActions; onError: (text?: string) => void }) {
   const [showAll, setShowAll] = useState(false)
+  const [showMade, setShowMade] = useState(false)
   // A sender marked this visit keeps its row where it was; the next scan lists it with everyone else.
   const [marked, setMarked] = useState<string[]>([])
   const isMarked = (group: SenderGroup) => marked.includes(group.address)
   const suggested = (group: SenderGroup) => likelyNoise(group, state.notNoise)
-  const noise = state.groups.filter((group) => suggested(group) || isMarked(group))
+  // A sender cleared by a rule made on its own this visit is listed with the rules made, where its undo brings the mail back.
+  const made = state.made ?? []
+  const madeFor = new Set(made.map((rule) => rule.from))
+  const byItself = (group: SenderGroup) => Boolean(group.cleared && group.ruled && madeFor.has(group.address))
+  const cleared = new Map(state.groups.filter(byItself).map((group) => [group.address, group]))
+  const madeShown = showMade ? made : made.slice(0, 15)
+  const noise = state.groups.filter((group) => !byItself(group) && (suggested(group) || isMarked(group)))
   const left = (groups: SenderGroup[]) => groups.filter((group) => !group.cleared)
-  const rest = state.groups.filter((group) => !suggested(group) && !isMarked(group))
+  const rest = state.groups.filter((group) => !byItself(group) && !suggested(group) && !isMarked(group))
   const row = (group: SenderGroup) => <SenderRow key={group.address} group={group} noise={suggested(group)} marked={isMarked(group)} onMark={(on) => setMarked((current) => on ? [...current, group.address] : current.filter((address) => address !== group.address))} onError={onError} actions={actions} />
   const shown = showAll ? rest : rest.slice(0, 15)
 
@@ -83,6 +109,11 @@ export function CleanupView({ state, actions, onError }: { state: CleanupState; 
 
   return <>
     <p className="status" aria-live="polite">{state.working ?? `${state.total ?? state.scanned} in inbox · ${left(state.groups).length} senders`}</p>
+
+    {made.length > 0 && <Card title="rules made" className="is-wide" aside={<span className="count">{made.length}</span>}>
+      <ul className="rows">{madeShown.map((rule) => cleared.has(rule.from!) ? row(cleared.get(rule.from!)!) : <MadeRow key={rule.id} rule={rule} onError={onError} actions={actions} />)}</ul>
+      {made.length > madeShown.length && <div className="actions"><button className="link" type="button" onClick={() => setShowMade(true)}>show all {made.length}</button></div>}
+    </Card>}
 
     {(state.old.count > 0 || Boolean(state.swept)) && <Card title="old mail" className="is-wide">
       {state.old.count > 0 && <div className="suggest">

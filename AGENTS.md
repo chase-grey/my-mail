@@ -126,6 +126,12 @@ What a sideways swipe on an inbox row does is a setting, one for each direction 
 
 A sender I mark `not noise` in clean up is kept in `noRules` in `automation.json`, on every device. Nothing suggests that sender for a rule again: clean up lists it with everyone else (`likelyNoise`), the inbox offers no rule for it (`suggestRules`), and the sorter makes it none (`autoRuleSenders`). Anything new that suggests or makes a rule for a sender checks `noRules` first.
 
+## promo gets a rule
+
+Mail sorted as promo is archived and its sender given an archive rule without a tap, whatever the auto-archive setting says: in the inbox when the sorter is sure (`clearsItself`, `autoRuleSenders`), and in clean up when Jev is sure about the sender (`promoSenders`), where all their mail is archived with the rule. The setting only adds newsletters and receipts. `sureAt` is the bar for both. Never for a sender I know, one marked `not noise`, one whose rule I removed, mail out of junk, flagged mail, or mail holding a code. Do not go back to offering the rule for me to press.
+
+Clean up says what was made: `rules made`, at the top, lists the rules made on their own in the last week (`recentAutoRules`), then they are only on the rules screen. One made this visit has `undo`, which brings the mail back; an earlier one has `remove rule`. Either way the sender is kept in `noRules` and is not given another.
+
 ## old mail
 
 Mail older than 30 days (`oldAfterDays` in `src/domain/triage.ts`) asks for nothing. It never counts as needs me, is never read by a model, and a rule never flags it or makes a task of it. Anything new that surfaces mail or acts on it goes through `isOld` first. Chase can still flag or make a task of an old message by hand.

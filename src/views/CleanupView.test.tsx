@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { CleanupView, type CleanupActions, type CleanupState } from './CleanupView'
 
 const nothing = async () => {}
-const actions: CleanupActions = { scan: nothing, archiveSender: nothing, deleteSender: nothing, blockSender: nothing, undoSender: nothing, unsubscribe: async () => '', archiveOld: nothing, undoOld: nothing, markNotNoise: nothing }
+const actions: CleanupActions = { scan: nothing, archiveSender: nothing, deleteSender: nothing, blockSender: nothing, undoSender: nothing, unsubscribe: async () => '', archiveOld: nothing, undoOld: nothing, markNotNoise: nothing, removeRule: nothing }
 const state = (over: Partial<CleanupState>): CleanupState => ({ scanned: 0, groups: [], old: { count: 0, unread: 0, flagged: 0 }, done: true, ...over })
 const render = (over: Partial<CleanupState>) => renderToStaticMarkup(<CleanupView state={state(over)} actions={actions} onError={() => {}} />)
 
@@ -13,6 +13,22 @@ it('offers all old mail in one press, unread included', () => {
   expect(html).toContain(`${(4212).toLocaleString()} older than 30 days · ${(3900).toLocaleString()} unread · 3 flagged stay`)
   expect(html).toContain('archive all')
   expect(html).not.toContain('undo')
+})
+
+it('says which rules were made without a tap, with a way to take each back', () => {
+  const sample = { id: 'm1', from: { name: 'Shop', address: 'deals@shop.example.com' }, subject: 'sale', preview: '', receivedAt: '2026-12-01T00:00:00Z', isRead: false, flagged: false }
+  const group = { address: sample.from.address, name: 'Shop', count: 12, unread: 12, flagged: 0, latest: sample.receivedAt, oldest: sample.receivedAt, ids: ['m1'], sample, kind: 'promo' as const, kindConfidence: 0.95, cleared: 'archive' as const, ruled: true }
+  const rule = (id: string, from: string) => ({ id, from, action: 'archive' as const, enabled: true, createdAt: '2026-12-08T00:00:00Z', hits: 0, auto: true })
+  const html = render({ groups: [group], made: [rule('r1', group.address), rule('r2', 'news@other.example.com')] })
+  expect(html).toContain('rules made')
+  // Cleared this visit: the mail can still come back. It is listed once, not again under probably noise.
+  expect(html.match(/archived 12 · rule added/g)).toHaveLength(1)
+  expect(html).toContain('undo')
+  expect(html).toContain('nothing looks like noise')
+  // Made earlier, from the inbox: only the rule is left to take away.
+  expect(html).toContain('news@other.example.com')
+  expect(html).toContain('remove rule')
+  expect(render({})).not.toContain('rules made')
 })
 
 it('keeps an undo once the old mail is gone, and shows nothing when there was none', () => {

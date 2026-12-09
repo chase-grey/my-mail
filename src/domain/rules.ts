@@ -1,4 +1,5 @@
-import { holdsCode, isOld } from './triage'
+import type { SenderGroup } from './cleanup'
+import { holdsCode, isOld, sureAt } from './triage'
 import type { Action, Category, Decision, Message, Rule, RuleAction, Triage } from './types'
 
 const normalize = (value: string) => value.trim().toLowerCase()
@@ -95,27 +96,62 @@ export function knownSenders(decisions: Decision[]): Set<string> {
   return new Set(decisions.filter((decision) => engaged.includes(decision.action) && decision.from).map((decision) => decision.from))
 }
 
+type RuleState = { rules: Rule[]; decisions: Decision[]; noRules?: string[] }
+
+/** Senders nothing makes a rule for on its own: the ones I said are not noise or whose rule I removed, and the people I know. */
+export function spared(state: Pick<RuleState, 'decisions' | 'noRules'>): Set<string> {
+  return new Set([...(state.noRules ?? []), ...knownSenders(state.decisions)])
+}
+
+const named = (rules: Rule[], from: string) => rules.some((rule) => rule.from && !rule.subject && from.includes(normalize(rule.from)))
+
+/**
+ * Promo is put away and its sender given a rule without my asking, whatever the auto-archive setting says.
+ * Not for a sender nothing makes a rule for: their mail stays until I deal with it.
+ */
+export function clearsItself(message: Message, triage: Triage, state: Pick<RuleState, 'decisions' | 'noRules'>): boolean {
+  return triage.category === 'promo' && !spared(state).has(message.from.address.trim().toLowerCase())
+}
+
 /**
  * Senders of mail that was just auto-archived who should get an archive rule, so Outlook clears the next one on arrival.
  * A sender is skipped when a rule already names them, when I deleted the rule made for them before,
  * when I have ever replied to, kept, flagged, snoozed, or made a task from their mail, or when other mail of theirs stayed in the inbox.
+ * Old mail that stayed does not count: nothing sorts it, so it says nothing about the sender.
  * Mail that came out of junk never earns a rule: the address on it is only what the sender claimed.
  */
-export function autoRuleSenders(archived: { message: Message; triage: Triage }[], state: { rules: Rule[]; decisions: Decision[]; noRules?: string[] }, staying: Message[]): string[] {
+export function autoRuleSenders(archived: { message: Message; triage: Triage }[], state: RuleState, staying: Message[], now = new Date().toISOString()): string[] {
   const address = (message: Message) => message.from.address.trim().toLowerCase()
   const blocked = new Set([
-    ...(state.noRules ?? []),
-    ...knownSenders(state.decisions),
-    ...staying.map(address),
+    ...spared(state),
+    ...staying.filter((message) => !isOld(message, now)).map(address),
   ])
   const senders = new Set<string>()
   for (const { message, triage } of archived) {
     const from = address(message)
     if (message.fromJunk || !from.includes('@') || !ruleCategories.includes(triage.category) || blocked.has(from)) continue
-    if (state.rules.some((rule) => rule.from && !rule.subject && from.includes(normalize(rule.from)))) continue
+    if (named(state.rules, from)) continue
     senders.add(from)
   }
   return [...senders]
+}
+
+/**
+ * Senders clean up should archive and make a rule for without a tap: the ones Jev is sure send promo.
+ * The same senders are passed over as in the inbox, and so is one with flagged mail or with mail in `keep`
+ * (out of junk, or holding a sign-in code), which nothing puts away for me.
+ */
+export function promoSenders(groups: SenderGroup[], state: RuleState, keep: ReadonlySet<string> = new Set()): SenderGroup[] {
+  const off = spared(state)
+  return groups.filter((group) => group.kind === 'promo' && (group.kindConfidence ?? 0) >= sureAt
+    && !group.cleared && !group.flagged && group.address.includes('@')
+    && !off.has(group.address) && !named(state.rules, group.address) && !group.ids.some((id) => keep.has(id)))
+}
+
+/** Rules made without my asking in the last week, newest first: what clean up tells me about. Older ones are only on the rules screen. */
+export function recentAutoRules(rules: Rule[], now = new Date().toISOString(), days = 7): Rule[] {
+  const since = new Date(new Date(now).getTime() - days * 86_400_000).toISOString()
+  return rules.filter((rule) => rule.auto && rule.from && rule.createdAt >= since).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
 /** Remember the senders whose auto-made rule was deleted, here or in Outlook. */

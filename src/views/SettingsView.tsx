@@ -46,7 +46,7 @@ export function SettingsView({ settings, connection, accountName, busy, error, o
     <Card title="mail">
       <div className="stack">
         <Switch label="write each verdict to the message as an outlook category" checked={settings.writeCategories} onChange={toggle('writeCategories')} />
-        <Switch label="archive newsletters, promos, and receipts it is sure about and make rules for them" checked={settings.autoArchive} onChange={toggle('autoArchive')} />
+        <Switch label="archive newsletters and receipts it is sure about and make rules for them" checked={settings.autoArchive} onChange={toggle('autoArchive')} />
         <Switch label="move receipts to their own folder" checked={settings.fileReceipts} onChange={toggle('fileReceipts')} />
         <Switch label="archive after sending a reply" checked={settings.archiveAfterReply} onChange={toggle('archiveAfterReply')} />
       </div>
