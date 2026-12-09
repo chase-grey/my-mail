@@ -264,10 +264,14 @@ export function SearchView({ search, actions, hasModel, senders = noSenders, sub
         })
       })
     },
-    task: (hit) => act(actions.task(hit.message, hit.message.subject), () => {
-      patch(hit.message.id, (item) => ({ ...item, inInbox: false, folder: 'archive' }))
-      say('added to to do')
-    }),
+    task: (hit) => {
+      const handed = actions.brainTask?.(hit.message)
+      act(handed ?? actions.task(hit.message, hit.message.subject), () => {
+        patch(hit.message.id, (item) => ({ ...item, inInbox: false, folder: 'archive' }))
+        if (handed) say('archived', putBack(hit, hits.indexOf(hit)))
+        else say('added to to do')
+      })
+    },
     flag: (hit) => act(actions.flag(hit.message), () => patch(hit.message.id, (item) => ({ ...item, message: { ...item.message, flagged: !item.message.flagged } }))),
     compose: (hit, mode) => actions.compose({ mode, message: hit.message, onCard: mode !== 'forward' && hit.inInbox }),
     toInbox: (hit) => act(actions.restore(hit.message), () => { inInbox(hit.message); say('moved to inbox') }),

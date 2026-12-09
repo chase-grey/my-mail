@@ -41,7 +41,7 @@ import { Shell, resumeView, type ShellLink, type View } from './views/Shell'
 import { besideThisApp } from './site'
 import { SettingsView, type ConnectionStatus } from './views/SettingsView'
 import { ThreadContext, type ThreadActions } from './views/Thread'
-import { brainChatUrl } from './domain/brain'
+import { brainChatUrl, brainTaskUrl } from './domain/brain'
 
 const triageKey = 'my-mail.triage.v1'
 const keptKey = 'my-mail.kept.v1'
@@ -118,6 +118,11 @@ export type MessageActions = {
   archiveAll: (messages: Message[]) => Promise<Message[]>
   remove: (message: Message) => Promise<void>
   task: (message: Message, title: string) => Promise<void>
+  /**
+   * Hands the message to My Brain, which opens a new task filled in from it, and archives it here. Nothing comes
+   * back when My Brain could not be opened, and the task is then made here as before.
+   */
+  brainTask?: (message: Message) => Promise<void> | undefined
   /** Opens compose: a new message, or a reply, reply all, or forward of one. */
   compose: (request: ComposeRequest) => void
   /** Write a reply on request. The strong model is for when the first one is not good enough. */
@@ -764,6 +769,13 @@ export default function App() {
       await services!.todo.createTask({ title: title.trim() || message.subject, note: triageRef.current[message.id]?.summary, message })
       await services!.mail.archive(message.id)
     }),
+    brainTask: settings.brainUrl.trim() ? (message) => {
+      // Opened in the tap itself, before anything is waited on, or the browser takes it for a popup.
+      const opened = window.open(besideThisApp(brainTaskUrl(settings.brainUrl, message.id)), '_blank')
+      if (!opened) return undefined
+      try { opened.opener = null } catch { /* already cut off */ }
+      return decide(message, 'task', () => services!.mail.archive(message.id))
+    } : undefined,
     compose: (request) => setComposing(request),
     draft: async (message, strong, instruction, written) => {
       const current = settingsRef.current
@@ -1129,7 +1141,7 @@ export default function App() {
   const threadActions: ThreadActions = {
     thread: (message) => message.conversationId ? services!.mail.conversation(message.conversationId) : Promise.resolve([]),
     fromSender: async (message) => (await services!.search.search(`from:${message.from.address}`)).hits,
-    chat: settings.brainUrl.trim() ? (message) => { window.open(brainChatUrl(settings.brainUrl, message.id), '_blank', 'noreferrer') } : undefined,
+    chat: settings.brainUrl.trim() ? (message) => { window.open(besideThisApp(brainChatUrl(settings.brainUrl, message.id)), '_blank', 'noreferrer') } : undefined,
     summarize: settings.anthropicApiKey ? async (message) => {
       const current = settingsRef.current
       const prior = triageRef.current[message.id]

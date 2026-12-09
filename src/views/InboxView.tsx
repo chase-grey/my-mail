@@ -442,7 +442,12 @@ export function InboxView({ items, kept, read, busy, error, connection, archiveA
     archive: (item) => archive([item]),
     block,
     remove: (item) => clear([item], 'fade', oneByOne(actions.remove), 'deleted', true),
-    task: (item) => setSheet({ kind: 'task', thread: item, title: item.triage?.task ?? item.message.subject }),
+    task: (item) => {
+      // My Brain is where a task is filled in. Without it the task is named here and goes to To Do unsorted.
+      const handed = actions.brainTask?.(item.message)
+      if (handed) clear([item], 'right', async () => { await handed; await each(item.all.slice(1), actions.archive) }, 'archived', true)
+      else setSheet({ kind: 'task', thread: item, title: item.triage?.task ?? item.message.subject })
+    },
     reply: (item) => answer(item, 'reply'),
     replyAll: (item) => answer(item, 'replyAll'),
     forward: (item) => actions.compose({ mode: 'forward', message: item.message }),

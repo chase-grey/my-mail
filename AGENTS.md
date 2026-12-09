@@ -87,6 +87,10 @@ The inbox has two ways to archive in bulk, and both go through `sweep` in `src/v
 
 Nothing sits unread in the archive or the receipts folder. Every way mail is put away marks it read first: a tap, a bulk archive, clean up, a rule run by the app, auto-archive, a sent reply, a task (`file` and `fileMany` in `src/data/mailProvider.ts`), and the rules written to Outlook carry `markAsRead` (`compileRule`). An undo brings back as unread what was unread. Snoozed and deleted mail is left as it was. A new way to archive goes through `archive`, `archiveMany` or the receipts calls, never a bare `move`.
 
+## to do
+
+Chase, 2026-12-09. `to do` on one conversation opens my brain on a new task filled in from the email (`brainTask` in `src/App.tsx`, `brainTaskUrl`), and archives the conversation here with an undo. Only the message id rides in the link. My brain is where the task is named and its details set, so nothing is asked here and my-mail makes no task of its own. The task is made here instead, named on a sheet and left in To Do for my brain to sort, only when my brain has no address in settings or its window would not open. Several conversations at once, and a rule that makes a task, still go straight to To Do unsorted. A link to my brain goes through `besideThisApp`.
+
 ## new mail
 
 Mail should show up about as fast as it does in Outlook. While the app is on screen it asks for new mail every few seconds (`peek`), and again the moment it comes back to the screen. What arrives is shown as soon as the rules have had their say, before any model sorts it; sorting then relabels it or takes it away. Do not hold fetched mail off screen until sorting finishes, and do not put a wait in front of the look for new mail. The quiet look changes nothing on screen when nothing came, and it stays one small request (`glance`: ids and the junk count, no bodies); full messages are fetched only once it finds something.
