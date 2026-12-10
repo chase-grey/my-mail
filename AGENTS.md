@@ -149,3 +149,7 @@ Acting on a sender in clean up moves nothing else on the screen. The row stays w
 Mail older than 30 days (`oldAfterDays` in `src/domain/triage.ts`) asks for nothing. It never counts as needs me, is never read by a model, and a rule never flags it or makes a task of it. Anything new that surfaces mail or acts on it goes through `isOld` first. Chase can still flag or make a task of an old message by hand.
 
 Clean up archives all of it in one press (`old mail`, `oldMail` in `src/domain/cleanup.ts`): read or unread, everything past the cutoff except what is flagged, with an undo that lasts until the next scan. Do not narrow that sweep to read mail; a backlog is mostly unread.
+
+## the quarterly
+
+Chase, 2026-12-10. The quarterly is his list of what went well and what did not in how the AI that builds his apps works with him (`~/.claude/quarterly-review.md` on the work pc), never a screen or a change to an app. An issue filed from my brain can carry a note for it as a block of its own (`For the quarterly (miss):` and his words quoted under it), and the fixer writes that block into the list (`scripts/quarterly.mjs`, the same file in my-brain and workout-tracker): the script, never the model, whose fence is what it was. An issue that is only a note is written down and closed. `scripts/quarterly.test.mjs` holds this; the whole of it is in my-brain's `AGENTS.md` under issues and the fixer.

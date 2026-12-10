@@ -58,6 +58,11 @@
  * comment, and the issue returns here labelled `auto-fix` again — this time run
  * with the whole comment thread in the prompt. The thread IS the memory: nothing
  * is resumed from a stored session, so a fixer restart loses none of it.
+ *
+ * The quarterly: "add it to the quarterly" said to an app's chat arrives as a
+ * block in the issue, and this script writes it into ~/.claude/quarterly-review.md
+ * (see scripts/quarterly.mjs). The script does it, not the model, whose fence is
+ * unchanged. An issue that is only that block is written down and closed.
  */
 import { spawn, spawnSync } from 'node:child_process'
 import {
@@ -74,6 +79,7 @@ import {
 import path from 'node:path'
 import { parseEnv } from 'node:util'
 import { ASK_MARKER, parseAsk } from './parseAsk.mjs'
+import { noteQuarterly, noteQuarterlyFixed } from './quarterly.mjs'
 
 // The environment as it was BEFORE .env was loaded, and the names .env defines.
 // Together they let childEnv hand the model's process what the shell had and
@@ -772,6 +778,12 @@ function buildPrompt(issue, comments) {
     '  the fewest that unblock you, in plain language, with no code or file paths.',
     '  Prefer a reasonable assumption over a question whenever you can state it.',
     '- Anything already answered in the thread above is settled — do not ask it again.',
+    '- A block that opens "For the quarterly" is the user telling the people and tools that',
+    '  build this app how the work went. "The quarterly" is his own list, kept outside this',
+    '  repository; it is not a screen, a view, a checklist or anything else in the app. It has',
+    '  already been written down for him: build nothing for it, never ask what it means, and',
+    '  never let it stop the rest of the report. Do hold this fix to what it says: if it says',
+    '  something was never checked to work, make sure a test now holds that it does.',
   )
   return lines.join('\n')
 }
@@ -986,6 +998,7 @@ async function processIssue(issue) {
       )
       await removeLabel(n, RUNNING_LABEL)
       await removeLabel(n, LABEL)
+      noteQuarterlyFixed(REPO, n, pr.html_url)
       console.log(`autofix: #${n} is fixed and merged — ${pr.html_url}`)
       return
     }
@@ -1052,6 +1065,18 @@ async function tick() {
   }
 }
 
+/** An issue that was only a note for the quarterly: say it is written down, and close it. */
+async function closeAsNoted(n) {
+  try {
+    await comment(n, 'Added to the quarterly. There was nothing in this one to fix.')
+    await removeLabel(n, LABEL)
+    await gh('PATCH', `/repos/${REPO}/issues/${n}`, { state: 'closed', state_reason: 'completed' })
+    console.log(`autofix: #${n} was a note for the quarterly — written down and closed.`)
+  } catch (err) {
+    console.error(`autofix: #${n} is in the quarterly but could not be closed — ${err}`)
+  }
+}
+
 // Issues passed over for not being ours, each named once: a stranger's issue
 // that somehow carries the label should be visible in the log, not a mystery
 // of why nothing happens to it, but not repeated every minute either.
@@ -1084,6 +1109,18 @@ async function pollOnce() {
     }
     if (seen.has(issue.number)) continue
     seen.add(issue.number)
+    // What it says for the quarterly is written down first, whatever becomes of
+    // the fix. An issue that says nothing else has nothing to fix.
+    const note = noteQuarterly(issue, REPO)
+    if (note && !note.recorded) {
+      console.error(`autofix: #${issue.number} has a note for the quarterly that could not be written to the file.`)
+    }
+    if (note?.only) {
+      // Left open and labelled when the file could not be written, so the next
+      // start tries again rather than losing what he said.
+      if (note.recorded) await closeAsNoted(issue.number)
+      continue
+    }
     await processIssue(issue) // one at a time: they share one worktree
   }
 }

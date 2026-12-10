@@ -20,6 +20,6 @@ export default defineConfig(({ mode }) => ({
   plugins: [react()],
   test: {
     environment: 'node',
-    include: ['src/**/*.test.{ts,tsx}', 'relay/**/*.test.js'],
+    include: ['src/**/*.test.{ts,tsx}', 'relay/**/*.test.js', 'scripts/**/*.test.mjs'],
   },
 }))
