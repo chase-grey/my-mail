@@ -71,7 +71,10 @@ export function addEntry(text, { repo, number, title, url, kind, pattern, words,
   const heading = kind === 'went well' ? '## Going well' : '## Not going well'
   const at = text.search(new RegExp(`^${heading}[ \\t]*\\r?$`, 'm'))
   if (at === -1) return null
-  const next = text.indexOf('\n## ', at + heading.length)
+  // Something that went well goes at the end of its own section. A miss goes at
+  // the end of the file, where every session puts one: the misses have long run
+  // on past the heading that was once the last.
+  const next = kind === 'went well' ? text.indexOf('\n## ', at + heading.length) : -1
   const end = next === -1 ? text.length : next + 1
   const named = patternNames(text).find((name) => name.toLowerCase() === String(pattern || '').toLowerCase())
   const lines = [

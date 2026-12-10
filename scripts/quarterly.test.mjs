@@ -53,12 +53,13 @@ describe('the quarterly block in an issue', () => {
 })
 
 describe('an entry in the quarterly', () => {
-  it('goes at the end of not going well, under a pattern the file counts', () => {
+  it('goes at the end of the file, under a pattern the file counts', () => {
     const next = addEntry(file, { ...issue, kind: 'miss', pattern: 'not looked at', words: 'nobody checked' })
     expect(next).toContain('### an-app: The bar shows but does nothing (added 2026-02-03)\n\nPattern: Not looked at.\n\nIn Chase\'s words: "nobody checked".')
     expect(next.indexOf('An older miss')).toBeLessThan(next.indexOf('The bar shows'))
-    expect(next.indexOf('The bar shows')).toBeLessThan(next.indexOf('## Standing fixes: status'))
-    expect(next.endsWith('## Standing fixes: status\n\nkept here\n')).toBe(true)
+    expect(next.indexOf('kept here')).toBeLessThan(next.indexOf('The bar shows'))
+    expect(next.startsWith(file.trimEnd())).toBe(true)
+    expect(next.endsWith('- Why: not looked into.\n')).toBe(true)
   })
 
   it('names no pattern the file does not have', () => {
@@ -68,6 +69,7 @@ describe('an entry in the quarterly', () => {
   it('goes under going well with no pattern', () => {
     const next = addEntry(file, { ...issue, kind: 'went well', pattern: '', words: 'that was quick' })
     expect(next.indexOf('that was quick')).toBeLessThan(next.indexOf('## Not going well'))
+    expect(next.endsWith('## Standing fixes: status\n\nkept here\n')).toBe(true)
     expect(next).not.toContain('Pattern: not named.')
   })
 
