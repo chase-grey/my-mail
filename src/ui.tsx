@@ -50,8 +50,61 @@ export function Menu({ label = 'more', items, align = 'end', children }: { label
   </details>
 }
 
+type PillGroup = Pick<HTMLElement, 'dataset' | 'querySelector'>
+
+/**
+ * Puts a group's sliding background under its current button, and says on the group whether one is showing.
+ * The first placement is `still`, so the background appears where it belongs rather than sliding in from the corner;
+ * once the group is `moves`, every placement after slides there.
+ */
+export function placePill(group: PillGroup, current: string): boolean {
+  const pill = group.querySelector<HTMLElement>(':scope > .pill')
+  const button = group.querySelector<HTMLElement>(current)
+  // A hidden group (the rail on a phone) has nothing to measure; it starts still again once it shows.
+  if (!pill || !button || !button.offsetWidth) {
+    delete group.dataset.pill
+    return false
+  }
+  pill.style.width = `${button.offsetWidth}px`
+  pill.style.height = `${button.offsetHeight}px`
+  pill.style.translate = `${button.offsetLeft}px ${button.offsetTop}px`
+  if (!group.dataset.pill) group.dataset.pill = 'still'
+  return true
+}
+
+/**
+ * The toolbar pattern: the current button's background slides from the one that was current to the new one instead of jumping.
+ * Give the group a ref from this, `position: relative`, and `<Pill />` as its first child; `current` finds the current button.
+ * Until it has measured (and with no script at all) the current button keeps its own background.
+ */
+export function useSlidingPill<T extends HTMLElement>(current: string, key: unknown) {
+  const group = useRef<T>(null)
+  // After a still placement has painted, the next one slides.
+  const settle = (element: T) => {
+    if (element.dataset.pill === 'still') requestAnimationFrame(() => { if (element.dataset.pill) element.dataset.pill = 'moves' })
+  }
+  useLayoutEffect(() => {
+    const element = group.current
+    if (element && placePill(element, current)) settle(element)
+  }, [current, key])
+  useEffect(() => {
+    const element = group.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => { if (placePill(element, current)) settle(element) })
+    watch.observe(element)
+    return () => watch.disconnect()
+  }, [current])
+  return group
+}
+
+export function Pill() {
+  return <i className="pill" aria-hidden="true" />
+}
+
 export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
-  return <div className="segmented" role="group" aria-label={label}>
+  const group = useSlidingPill<HTMLDivElement>('[aria-pressed="true"]', value)
+  return <div className="segmented" role="group" aria-label={label} ref={group}>
+    <Pill />
     {options.map((option) => <button key={option.value} type="button" aria-pressed={value === option.value} className={value === option.value ? 'selected' : ''} onClick={() => onChange(option.value)}>{option.label}</button>)}
   </div>
 }

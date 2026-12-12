@@ -1,5 +1,48 @@
 import { describe, expect, it } from 'vitest'
-import { closeDrift, ghostIndex } from './ui'
+import { closeDrift, ghostIndex, placePill } from './ui'
+
+describe('placePill', () => {
+  type Box = { offsetLeft: number; offsetTop: number; offsetWidth: number; offsetHeight: number }
+  const toolbar = () => {
+    const pill = { style: {} as Record<string, string> }
+    let current: Box | null = null
+    const group = { dataset: {} as Record<string, string>, querySelector: (selector: string) => selector === ':scope > .pill' ? pill : current }
+    return { pill, group, pick: (box: Box | null) => { current = box }, place: () => placePill(group as unknown as Parameters<typeof placePill>[0], '[aria-current="page"]') }
+  }
+
+  it('first sits still under the current button, so it does not slide in from the corner', () => {
+    const { pill, group, pick, place } = toolbar()
+    pick({ offsetLeft: 12, offsetTop: 60, offsetWidth: 160, offsetHeight: 40 })
+    expect(place()).toBe(true)
+    expect(pill.style).toEqual({ width: '160px', height: '40px', translate: '12px 60px' })
+    expect(group.dataset.pill).toBe('still')
+  })
+
+  it('slides from the last current button to the new one once it is moving', () => {
+    const { pill, group, pick, place } = toolbar()
+    pick({ offsetLeft: 12, offsetTop: 60, offsetWidth: 160, offsetHeight: 40 })
+    place()
+    group.dataset.pill = 'moves'
+    pick({ offsetLeft: 12, offsetTop: 140, offsetWidth: 160, offsetHeight: 40 })
+    expect(place()).toBe(true)
+    expect(pill.style.translate).toBe('12px 140px')
+    expect(group.dataset.pill).toBe('moves')
+  })
+
+  it('hands the background back to the button when there is nothing to sit under', () => {
+    const { group, pick, place } = toolbar()
+    pick({ offsetLeft: 12, offsetTop: 60, offsetWidth: 160, offsetHeight: 40 })
+    place()
+    group.dataset.pill = 'moves'
+    pick(null)
+    expect(place()).toBe(false)
+    expect(group.dataset.pill).toBeUndefined()
+    // Hidden, as the rail is on a phone: when it shows again it starts still.
+    pick({ offsetLeft: 0, offsetTop: 0, offsetWidth: 0, offsetHeight: 0 })
+    expect(place()).toBe(false)
+    expect(group.dataset.pill).toBeUndefined()
+  })
+})
 
 it('keeps a row that left in the place it left from', () => {
   expect(ghostIndex(['a', 'b', 'c'], 1, ['a', 'c'])).toBe(1)

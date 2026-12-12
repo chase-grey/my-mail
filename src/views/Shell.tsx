@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { checkForUpdate, notePlace, takeResumePlace, useAppUpdate } from '../appUpdate'
-import { Icon, Menu, Sheet, type IconName } from '../ui'
+import { Icon, Menu, Pill, Sheet, useSlidingPill, type IconName } from '../ui'
 import { UpdateToast } from './UpdateToast'
 import './update.css'
 
@@ -52,6 +52,8 @@ export function Shell({ view, views, counts = {}, busy, alert, canRefresh, links
 }) {
   const [keys, setKeys] = useState(false)
   const { ready: updateReady } = useAppUpdate()
+  // The current screen's background slides to the one picked. The compose button above the screens moves them down, so it counts too.
+  const rail = useSlidingPill<HTMLElement>('[aria-current="page"]', `${view} ${views.join()} ${Boolean(onCompose)}`)
 
   // An update reload comes back to the screen it left.
   useEffect(() => notePlace(view), [view])
@@ -74,7 +76,8 @@ export function Shell({ view, views, counts = {}, busy, alert, canRefresh, links
   }, [])
 
   return <div className="shell">
-    <nav className="rail" aria-label="screens">
+    <nav className="rail" aria-label="screens" ref={rail}>
+      <Pill />
       {onCompose && <button className="rail-compose" type="button" onClick={onCompose}><Icon name="compose" size={18} />new message</button>}
       {views.map((item) => <button key={item} type="button" className={item === view ? 'is-current' : ''} aria-current={item === view ? 'page' : undefined} onClick={() => onView(item)}><Icon name={viewIcon[item]} size={18} />{viewLabel[item]}{item === 'inbox' && counts.inbox ? <span className="count">{counts.inbox}</span> : null}{item === 'settings' && (updateReady || alert) && <i className="update-dot" aria-hidden="true" />}</button>)}
       <div className="rail-links">

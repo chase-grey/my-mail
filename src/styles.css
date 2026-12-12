@@ -194,8 +194,18 @@ a { color: var(--accent); }
 .toast button:hover { background: color-mix(in srgb, var(--bg) 18%, transparent); }
 @keyframes toast { from { opacity: 0; translate: -50% 1rem; } }
 
+/* sliding background: the current button's background slides to the one picked (`useSlidingPill` in src/ui.tsx).
+   Until the group has measured, the current button wears its own background; after, it is clear and the pill sits under it. */
+.pill { position: absolute; top: 0; left: 0; width: 0; height: 0; opacity: 0; pointer-events: none; }
+[data-pill] > .pill { opacity: 1; }
+[data-pill="moves"] > .pill { transition: translate var(--move) var(--ease), width var(--move) var(--ease), height var(--move) var(--ease); }
+@media (prefers-reduced-motion: reduce) { [data-pill="moves"] > .pill { transition: none; } }
+
 /* pickers and switches */
-.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 0.15rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.segmented > .pill { border-radius: 8px; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.segmented button { position: relative; }
+.segmented[data-pill] button.selected { background: transparent; box-shadow: none; }
+.segmented { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 0.15rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .segmented button { min-height: 2.5rem; padding: 0 0.5rem; border-radius: 8px; color: var(--muted); font-size: 0.9rem; transition: background var(--quick), color var(--quick); }
 .segmented button.selected { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; width: 100%; text-align: left; }
@@ -249,6 +259,10 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.7
   .rail .rail-compose { margin-bottom: 0.6rem; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 600; }
   .rail .rail-compose:hover { border-color: var(--muted); background: var(--surface); }
   .rail button.is-current { background: var(--surface-2); color: var(--text); font-weight: 600; }
+  .rail { position: relative; }
+  .rail button { position: relative; }
+  .rail > .pill { border-radius: 9px; background: var(--surface-2); }
+  .rail[data-pill] button.is-current, .rail[data-pill] button.is-current:hover { background: transparent; }
   .rail button .count { margin-left: auto; }
   .rail-links { display: flex; flex-direction: column; gap: 0.15rem; margin-top: auto; }
   /* Every other screen is one column of cards, centred in whatever the rail leaves. */
